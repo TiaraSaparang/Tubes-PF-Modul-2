@@ -1,5 +1,4 @@
 const API_BASE = "";
-const GATEWAY_API_KEY = "TubesPF-demo-key";
 const SLOTS = 24;
 
 const PARAM = {
@@ -38,7 +37,6 @@ const state = {
   petak: "all",
   param: "moisture",
   done: new Set(),
-  evtSeq: 1,
   pollTimer: null,
 };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -154,8 +152,6 @@ async function doLogout() {
   $("loginGate").hidden = false;
   setBannerBox("petakActionMsg", "", "");
   setBannerBox("userActionMsg", "", "");
-  setBannerBox("gwNetMsg", "", "");
-  setBannerBox("gwSimMsg", "", "");
 }
 
 /* ==================== PENGAMBILAN DATA BACKEND TEROTORISASI ==================== */
@@ -423,45 +419,13 @@ function keepSelectOptions(selId, html) {
   if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
 }
 
-function maxKnownTs(deviceId) {
-  if (!state.m2) return 200;
-  const dev = (state.m2.devices || []).find((d) => d.id === deviceId);
-  let maxTs = dev && dev.last_timestamp_sec != null ? dev.last_timestamp_sec : 200;
-  (state.m2.offline_buffer || []).forEach((b) => {
-    if (b.raw && b.raw.device_id === deviceId && b.raw.timestamp_sec > maxTs) maxTs = b.raw.timestamp_sec;
-  });
-  return maxTs;
-}
-
-function syncSimMeta() {
-  if (!state.m2) return;
-  const devId = $("simDevice").value;
-  const proto = $("simProto").value;
-  const dev = (state.m2.devices || []).find((d) => d.id === devId);
-  $("simToken").value = dev && dev.device_token ? dev.device_token : "-";
-  $("simTarget").value = proto === "MQTT"
-    ? `smart-soil/v1/${devId || "<device_id>"}/telemetry`
-    : "POST /api/sensor/data";
-  if (dev) {
-    const safeTs = maxKnownTs(dev.id) + dev.sampling_interval_sec + 5;
-    if (parseInt($("simTs").value, 10) <= maxKnownTs(dev.id)) $("simTs").value = safeTs;
-  }
-}
-
 function renderAdminPanels() {
   if (!state.m2 || !state.user || state.user.role !== "Admin") return;
   const users = state.m2.users || [];
-  const devs = state.m2.devices || [];
-  const bufs = state.m2.offline_buffer || [];
-  const reads = state.m2.m3_sink_records || [];
 
   keepSelectOptions(
     "regOwner",
     users.map((u) => `<option value="${esc(u.username)}">${esc(u.username)} (${esc(u.role)})</option>`).join("")
-  );
-  keepSelectOptions(
-    "simDevice",
-    devs.map((d) => `<option value="${esc(d.id)}">${esc(d.id)} (${esc(d.owner || "-")}, ${d.sampling_interval_sec}s)</option>`).join("")
   );
 
   // Tabel Pengguna & Peran
@@ -483,34 +447,6 @@ function renderAdminPanels() {
       </td>
     </tr>
   `).join("");
-
-  // Status Gateway & Offline Buffer
-  $("gwNetState").textContent = state.m2.network_online ? "ONLINE" : "OFFLINE";
-  $("gwNetState").style.color = state.m2.network_online ? "#2f5d24" : "#991b1b";
-  $("gwBufCount").textContent = bufs.length;
-  const lastRec = reads[reads.length - 1];
-  $("gwBuzzerState").textContent = lastRec && lastRec.buzzer_alarm_active ? "MENYALA (BAHAYA)" : "MATI (AMAN)";
-  $("gwBuzzerState").style.color = lastRec && lastRec.buzzer_alarm_active ? "#991b1b" : "#2f5d24";
-
-  $("gwBufBody").innerHTML = bufs.length
-    ? bufs.map((b) => `
-      <tr>
-        <td><span class="m2-code">${esc(b.raw.event_id)}</span></td>
-        <td><b>${esc(b.raw.device_id)}</b><br/><span class="note">t=${b.raw.timestamp_sec}s</span></td>
-        <td>${esc(b.reason)}</td>
-      </tr>
-    `).join("")
-    : `<tr><td colspan="3" class="empty">Antrean buffer kosong.</td></tr>`;
-
-  if (lastRec) {
-    $("gwM3Json").textContent = JSON.stringify({
-      soil_reading: lastRec.reading,
-      plot_meta: lastRec.plot_meta,
-      anomalies: lastRec.anomalies,
-      buzzer_alarm_active: lastRec.buzzer_alarm_active,
-    }, null, 2);
-  }
-  syncSimMeta();
 }
 
 const renderFilter = () => { renderHero(); renderKpi(); renderGrafik(); renderHeat(); renderAlert(); };
@@ -568,78 +504,6 @@ async function postJsonAuth(url, body, bannerId) {
   return data.success;
 }
 
-async function setNetworkMode(online) {
-  const r = await fetch(`${API_BASE}/api/network/mode`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-API-Key": GATEWAY_API_KEY },
-    body: JSON.stringify({ online }),
-  });
-  const data = await r.json();
-  setBannerBox("gwNetMsg", data.message, online ? "ok" : "");
-  await muat(true);
-}
-
-function applyPreset(kind) {
-  const devId = $("simDevice").value;
-  const dev = ((state.m2 && state.m2.devices) || []).find((d) => d.id === devId);
-  const interval = dev ? dev.sampling_interval_sec : 10;
-  const baseTs = maxKnownTs(devId);
-
-  if (kind === "fast") {
-    const delta = Math.max(1, Math.floor(interval / 3));
-    $("simTs").value = baseTs + delta;
-    setBannerBox("gwSimMsg", `Timestamp diatur +${delta}s (< interval ${interval}s). Klik Kirim untuk menguji penolakan HTTP 429.`, "");
-    return;
-  }
-
-  $("simTs").value = baseTs + interval + 5;
-  if (kind === "normal") {
-    $("simMoist").value = 67.5; $("simTemp").value = 28.2; $("simPh").value = 4.5; $("simEc").value = 1.2;
-    setBannerBox("gwSimMsg", "Preset Normal (Good) dimuat. Klik Kirim Data Sensor.", "ok");
-  } else if (kind === "suspect") {
-    $("simMoist").value = 22.0; $("simTemp").value = 42.5; $("simPh").value = 2.8; $("simEc").value = 4.4;
-    setBannerBox("gwSimMsg", "Preset Gambut Kering (Suspect) dimuat. Klik Kirim Data Sensor.", "");
-  } else if (kind === "bad") {
-    $("simMoist").value = 145.0; $("simTemp").value = 95.0; $("simPh").value = -2.0; $("simEc").value = 25.0;
-    setBannerBox("gwSimMsg", "Preset Sensor Rusak (Bad + Alarm Buzzer 5V) dimuat. Klik Kirim Data Sensor.", "err");
-  }
-}
-
-async function sendTelemetry() {
-  const proto = $("simProto").value;
-  const device_id = $("simDevice").value;
-  const devToken = $("simToken").value;
-  const raw = {
-    event_id: `evt-${Date.now().toString().slice(-6)}-${state.evtSeq++}`,
-    device_id,
-    ts: new Date().toISOString(),
-    timestamp_sec: parseInt($("simTs").value, 10),
-    moisture_raw: parseFloat($("simMoist").value),
-    temperature_raw: parseFloat($("simTemp").value),
-    ph_raw: parseFloat($("simPh").value),
-    ec_raw: parseFloat($("simEc").value),
-  };
-
-  const headers = { "Content-Type": "application/json", "X-API-Key": GATEWAY_API_KEY };
-  if (devToken && devToken !== "-") headers["X-Device-Token"] = devToken;
-
-  const url = proto === "MQTT" ? "/api/mqtt/publish" : "/api/sensor/data";
-  const body = proto === "MQTT"
-    ? { topic: `smart-soil/v1/${device_id}/telemetry`, payload: raw }
-    : raw;
-
-  const r = await fetch(`${API_BASE}${url}`, { method: "POST", headers, body: JSON.stringify(body) });
-  const data = await r.json();
-  const kind = r.status === 200 ? "ok" : r.status === 202 ? "" : "err";
-  setBannerBox("gwSimMsg", `[HTTP ${r.status}] ${data.message}`, kind);
-  await muat(true);
-  if (r.status === 200 || r.status === 202) {
-    const dev = ((state.m2 && state.m2.devices) || []).find((d) => d.id === device_id);
-    const interval = dev ? dev.sampling_interval_sec : 10;
-    $("simTs").value = maxKnownTs(device_id) + interval + 5;
-  }
-}
-
 /* ==================== EVENT BINDINGS ==================== */
 $("btnLogin").onclick = doLogin;
 $("loginPass").addEventListener("keydown", (e) => { if (e.key === "Enter") doLogin(); });
@@ -653,12 +517,6 @@ $("btnReset").onclick = () => { state.petak = "all"; state.param = "moisture"; $
 $("selPetak").onchange = (e) => { state.petak = e.target.value; renderFilter(); };
 $("selLevel").onchange = () => state.data && renderAlert();
 $("selParam").onchange = () => state.data && renderBanding();
-
-$("simProto").onchange = syncSimMeta;
-$("simDevice").onchange = syncSimMeta;
-$("btnNetOff").onclick = () => setNetworkMode(false);
-$("btnNetOn").onclick = () => setNetworkMode(true);
-$("btnSendTel").onclick = sendTelemetry;
 
 $("btnRegDevice").onclick = () => {
   postJsonAuth("/api/devices/register", {
@@ -699,9 +557,6 @@ document.addEventListener("click", (e) => {
     doLogin();
     return;
   }
-
-  const pr = e.target.closest("button[data-preset]");
-  if (pr) { applyPreset(pr.dataset.preset); return; }
 
   const c = e.target.closest(".chips button");
   if (c && state.data) { state.param = c.dataset.p; renderChips(); renderGrafik(); renderHeat(); return; }

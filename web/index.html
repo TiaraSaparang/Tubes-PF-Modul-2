@@ -66,7 +66,6 @@
       <a href="#banding" class="extra" title="Perbandingan"><svg viewBox="0 0 24 24"><path d="M6 20V10M12 20V4M18 20v-7"/></svg><span class="lbl">Perbandingan</span></a>
       <a href="#peringatan" title="Peringatan"><svg viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17.5v.5"/></svg><span class="lbl">Peringatan</span></a>
       <a href="#pengguna" class="extra m2-admin-only" title="Pengguna &amp; Peran" hidden><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg><span class="lbl">Pengguna &amp; Peran</span></a>
-      <a href="#gateway" class="extra m2-admin-only" title="Gateway IoT" hidden><svg viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01M1.42 9a16 16 0 0 1 21.16 0"/></svg><span class="lbl">Gateway IoT</span></a>
       <a href="#tentang" class="extra" title="Tentang"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/></svg><span class="lbl">Tentang</span></a>
       <button id="btnMore" type="button" class="more" aria-haspopup="true" aria-expanded="false" aria-controls="moreSheet"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span class="lbl">Lainnya</span></button>
     </nav>
@@ -221,87 +220,7 @@
       </div>
     </section>
 
-    <!-- ==================== 8. GATEWAY IOT: MQTT/HTTP, RETRY & OFFLINE BUFFER (KHUSUS ADMIN - MODUL 2) ==================== -->
-    <section id="gateway" class="card m2-admin-only" hidden>
-      <h2>Gateway IoT &mdash; Konektivitas MQTT/HTTP, Retry &amp; Offline Buffer</h2>
-
-      <div class="m2-status-row">
-        <div class="m2-pill">Jaringan Gateway: <strong id="gwNetState">ONLINE</strong></div>
-        <div class="m2-pill">Antrean Offline Buffer: <strong id="gwBufCount">0</strong></div>
-        <div class="m2-pill">Alarm Buzzer 5V: <strong id="gwBuzzerState">MATI</strong></div>
-        <button id="btnNetOff" type="button" class="danger m2-btn-sm">Putuskan Koneksi (Offline)</button>
-        <button id="btnNetOn" type="button" class="primary m2-btn-sm">Pulihkan &amp; Upload Buffer (Online)</button>
-      </div>
-      <div id="gwNetMsg" class="banner" style="margin-bottom:14px;" hidden></div>
-
-      <div class="m2-split">
-        <div>
-          <h3 style="margin-top:0;">Kirim Telemetri Node ESP32 (HTTP / MQTT &amp; Edge Anomaly)</h3>
-          <div class="m2-form-grid">
-            <div class="m2-field">
-              <label for="simProto">Protokol</label>
-              <select id="simProto">
-                <option value="HTTP">HTTP POST (/api/sensor/data)</option>
-                <option value="MQTT">MQTT Publish (Topik Telemetri)</option>
-              </select>
-            </div>
-            <div class="m2-field">
-              <label for="simDevice">Perangkat Pengirim</label>
-              <select id="simDevice"></select>
-            </div>
-            <div class="m2-field">
-              <label for="simToken">Token Identitas Perangkat</label>
-              <input id="simToken" readonly />
-            </div>
-            <div class="m2-field">
-              <label for="simTarget">Endpoint / Topik Aktif</label>
-              <input id="simTarget" readonly />
-            </div>
-          </div>
-
-          <div class="row" style="margin-bottom:10px;">
-            <button type="button" class="ghost m2-btn-sm" data-preset="normal">Normal (Good)</button>
-            <button type="button" class="ghost m2-btn-sm" data-preset="suspect">Gambut Kering (Suspect)</button>
-            <button type="button" class="ghost m2-btn-sm" data-preset="bad">Sensor Rusak (Bad + Buzzer)</button>
-            <button type="button" class="ghost m2-btn-sm" data-preset="fast">Uji Interval Cepat (429)</button>
-          </div>
-
-          <div class="m2-form-grid">
-            <div class="m2-field"><label for="simTs">Timestamp (detik)</label><input type="number" id="simTs" value="200" /></div>
-            <div class="m2-field"><label for="simMoist">Kelembapan (%)</label><input type="number" step="0.1" id="simMoist" value="67.5" /></div>
-            <div class="m2-field"><label for="simTemp">Suhu (&deg;C)</label><input type="number" step="0.1" id="simTemp" value="28.2" /></div>
-            <div class="m2-field"><label for="simPh">pH Tanah</label><input type="number" step="0.1" id="simPh" value="4.5" /></div>
-            <div class="m2-field"><label for="simEc">EC (mS/cm)</label><input type="number" step="0.1" id="simEc" value="1.2" /></div>
-          </div>
-
-          <button id="btnSendTel" type="button" class="primary" style="width:100%;">Kirim Data Sensor ke Gateway</button>
-          <div id="gwSimMsg" class="banner" style="margin-top:10px;" hidden></div>
-        </div>
-
-        <div>
-          <h3 style="margin-top:0;">Antrean Offline Buffer (Retry Backoff Rekursif)</h3>
-          <div class="scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Event ID</th>
-                  <th>Perangkat</th>
-                  <th>Status Retry &amp; Alasan</th>
-                </tr>
-              </thead>
-              <tbody id="gwBufBody">
-                <tr><td colspan="3" class="empty">Antrean buffer kosong.</td></tr>
-              </tbody>
-            </table>
-          </div>
-
-          <h3>Kontrak Data Terakhir ke Modul 3 (GET /api/m3/readings)</h3>
-          <pre id="gwM3Json" class="m2-pre">// Menunggu data sensor</pre>
-        </div>
-      </div>
-    </section>
-
-    <!-- ==================== 9. TENTANG ==================== -->
+    <!-- ==================== 8. TENTANG ==================== -->
     <section id="tentang" class="card">
       <h2>Tentang</h2>
       <p>Smart Soil IoT memantau kelembapan, suhu, pH, dan EC lahan gambut dengan arsitektur Pemrograman Fungsional (Rust + Axum). Halaman ini memadukan antarmuka visualisasi Modul 3 dengan backend keamanan, konektivitas MQTT/HTTP, offline buffering, dan kontrol akses berbasis peran (RBAC) Modul 2.</p>
