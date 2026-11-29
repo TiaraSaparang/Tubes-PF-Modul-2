@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Soil IoT - Pemantauan Lahan Gambut</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<!-- ==================== GERBANG LOGIN (MODUL 2 BACKEND AUTH) ==================== -->
+<div id="loginGate" class="m2-login-wrap">
+  <div class="m2-login-card">
+    <div class="m2-login-head">
+      <div class="m2-login-icon">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#d8e3c4" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3c3 4 6 6.5 6 10a6 6 0 0 1-12 0c0-3.5 3-6 6-10z"/></svg>
+      </div>
+      <h1>Smart Soil IoT</h1>
+      <p>Pemantauan Lahan Gambut &bull; Login Autentikasi Backend</p>
+    </div>
+
+    <div class="m2-field">
+      <label for="loginUser">Username</label>
+      <input type="text" id="loginUser" value="admin_utama" autocomplete="username" />
+    </div>
+    <div class="m2-field">
+      <label for="loginPass">Password</label>
+      <input type="password" id="loginPass" value="admin123" autocomplete="current-password" />
+    </div>
+
+    <button id="btnLogin" type="button" class="primary" style="width:100%;">Masuk</button>
+
+    <div class="note" style="margin-top:14px;">Pilih cepat akun demo:</div>
+    <div class="m2-quick">
+      <button type="button" data-quick="admin_utama:admin123">Admin (admin_utama)</button>
+      <button type="button" data-quick="petani_budi:budi123">Petani Budi (Operator)</button>
+      <button type="button" data-quick="petani_siti:siti123">Petani Siti (Operator)</button>
+      <button type="button" data-quick="peneliti_rina:rina123">Peneliti Rina (Viewer)</button>
+    </div>
+
+    <div id="loginBanner" class="banner err" style="margin-top:12px;" hidden></div>
+  </div>
+</div>
+
+<!-- ==================== APLIKASI UTAMA (UI LISA M3 + KONTROL RBAC M2) ==================== -->
+<div id="appShell" hidden>
+  <header class="mtop">
+    <svg class="mlogo" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#d8e3c4" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3c3 4 6 6.5 6 10a6 6 0 0 1-12 0c0-3.5 3-6 6-10z"/></svg>
+    <div class="mt"><b>Smart Soil IoT</b><span id="mobUserLabel">Pemantauan Lahan Gambut</span></div>
+    <span class="live"><i></i><em id="updTxt2">-</em></span>
+    <button id="btnMuat2" type="button" class="icon" aria-label="Muat ulang data"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></button>
+    <button id="btnLogoutMob" type="button" class="icon" aria-label="Keluar" title="Keluar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button>
+  </header>
+
+  <aside class="side" id="side">
+    <button id="btnSide" type="button" class="collapse" aria-label="Perkecil menu samping" aria-expanded="true" title="Perkecil menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <div class="brand">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3c3 4 6 6.5 6 10a6 6 0 0 1-12 0c0-3.5 3-6 6-10z"/></svg>
+      <b>Smart Soil IoT</b><span class="sub">Pemantauan Lahan Gambut</span>
+    </div>
+    <nav id="nav">
+      <a href="#ringkasan" class="on" title="Dashboard"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg><span class="lbl">Dashboard</span></a>
+      <a href="#petak" title="Petak &amp; Perangkat"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg><span class="lbl">Petak &amp; Perangkat</span></a>
+      <a href="#grafik" title="Grafik Tren"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 8-9"/></svg><span class="lbl">Grafik Tren</span></a>
+      <a href="#peta" class="extra" title="Peta Status"><svg viewBox="0 0 24 24"><path d="M3 3h4v4H3zM10 3h4v4h-4zM17 3h4v4h-4zM3 10h4v4H3zM10 10h4v4h-4zM17 10h4v4h-4z"/></svg><span class="lbl">Peta Status</span></a>
+      <a href="#banding" class="extra" title="Perbandingan"><svg viewBox="0 0 24 24"><path d="M6 20V10M12 20V4M18 20v-7"/></svg><span class="lbl">Perbandingan</span></a>
+      <a href="#peringatan" title="Peringatan"><svg viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17.5v.5"/></svg><span class="lbl">Peringatan</span></a>
+      <a href="#pengguna" class="extra m2-admin-only" title="Pengguna &amp; Peran" hidden><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg><span class="lbl">Pengguna &amp; Peran</span></a>
+      <a href="#gateway" class="extra m2-admin-only" title="Gateway IoT" hidden><svg viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01M1.42 9a16 16 0 0 1 21.16 0"/></svg><span class="lbl">Gateway IoT</span></a>
+      <a href="#tentang" class="extra" title="Tentang"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/></svg><span class="lbl">Tentang</span></a>
+      <button id="btnMore" type="button" class="more" aria-haspopup="true" aria-expanded="false" aria-controls="moreSheet"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span class="lbl">Lainnya</span></button>
+    </nav>
+
+    <div class="m2-userbox">
+      <div class="m2-userbox-info">
+        <strong id="sideUserName">-</strong>
+        <span id="sideUserRole">-</span>
+      </div>
+      <button id="btnLogout" type="button" class="m2-logout-btn">Keluar</button>
+    </div>
+  </aside>
+
+  <div id="moreBackdrop" class="backdrop" hidden></div>
+  <div id="moreSheet" class="sheet" role="menu" aria-label="Menu lainnya" hidden></div>
+
+  <div class="content">
+    <div class="bar">
+      <div class="card filters">
+        <div class="fld"><label for="selPetak">Petak</label><select id="selPetak"></select></div>
+        <div class="fld"><label for="selRentang">Rentang</label>
+          <select id="selRentang">
+            <option value="1">1 jam</option><option value="6">6 jam</option>
+            <option value="24" selected>24 jam</option><option value="168">7 hari</option>
+          </select></div>
+        <div class="acts">
+          <button id="btnReset" type="button" class="ghost" aria-label="Reset filter"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"/></svg><span class="rt">Reset</span></button>
+          <button id="btnMuat" type="button" class="primary">Muat ulang</button>
+        </div>
+      </div>
+      <div class="card period">
+        <small>Periode terpilih</small>
+        <b id="periodTxt">24 jam terakhir</b>
+        <span class="live"><i></i>Aktif &middot; <em id="updTxt">-</em></span>
+      </div>
+    </div>
+
+    <div id="banner" class="banner" role="status" hidden></div>
+
+    <!-- ==================== 1. DASHBOARD RINGKASAN (UI LISA) ==================== -->
+    <section id="ringkasan">
+      <div id="hero" class="hero" aria-live="polite"></div>
+      <h2 class="hk">Parameter terkini</h2>
+      <div id="kpi" class="grid kpi">Memuat...</div>
+      <details class="bts"><summary>Lihat batas status</summary><p id="batas" class="note"></p></details>
+    </section>
+
+    <!-- ==================== 2. PETAK & PERANGKAT (UI LISA + KONTROL PERANGKAT M2) ==================== -->
+    <section id="petak">
+      <h2>Petak dan status perangkat</h2>
+      <div id="petakList" class="grid"></div>
+      <div id="petakActionMsg" class="banner" style="margin-top:12px;" hidden></div>
+
+      <!-- FORM PROVISIONING / TAMBAH PERANGKAT BARU (KHUSUS ADMIN - MODUL 2) -->
+      <div id="m2AddDeviceBox" class="card m2-admin-only" style="margin-top:16px;" hidden>
+        <h2>Provisioning &amp; Pendaftaran Perangkat Baru (Admin)</h2>
+        <div class="m2-form-grid">
+          <div class="m2-field"><label for="regDevId">Device ID</label><input id="regDevId" value="ESP32-GAMBUT-03" /></div>
+          <div class="m2-field"><label for="regDevName">Nama Perangkat</label><input id="regDevName" value="Node Gambut Blok C" /></div>
+          <div class="m2-field"><label for="regInterval">Interval Awal (detik)</label><input type="number" id="regInterval" value="20" min="5" /></div>
+          <div class="m2-field"><label for="regOwner">Pemilik Perangkat</label><select id="regOwner"></select></div>
+          <div class="m2-field"><label for="regPlotId">Plot ID</label><input id="regPlotId" value="PLOT-KALTENG-03" /></div>
+          <div class="m2-field"><label for="regPlotName">Nama Petak</label><input id="regPlotName" value="Petak Gambut Blok C (Cabai)" /></div>
+          <div class="m2-field"><label for="regPlant">Tanaman</label><input id="regPlant" value="cabai" /></div>
+          <div class="m2-field"><label for="regArea">Luas (Ha)</label><input type="number" step="0.1" id="regArea" value="1.4" /></div>
+        </div>
+        <button id="btnRegDevice" type="button" class="primary">Daftarkan Perangkat Baru</button>
+      </div>
+    </section>
+
+    <!-- ==================== 3. GRAFIK TREN (UI LISA) ==================== -->
+    <section id="grafik" class="card">
+      <h2>Grafik tren</h2>
+      <div class="chips" role="tablist" aria-label="Parameter"></div>
+      <div id="legend" class="legend"></div>
+      <div class="scroll"><canvas id="chart" height="280"></canvas></div>
+    </section>
+
+    <!-- ==================== 4. PETA STATUS (UI LISA) ==================== -->
+    <section id="peta" class="card">
+      <h2>Peta status per jam</h2>
+      <div class="chips" role="tablist" aria-label="Parameter"></div>
+      <div id="heat" class="heat"></div>
+      <div class="legend key"><span><i class="l0"></i>Aman</span><span><i class="l1"></i>Waspada</span><span><i class="l2"></i>Bahaya</span></div>
+    </section>
+
+    <!-- ==================== 5. PERBANDINGAN & KOMPOSISI (UI LISA) ==================== -->
+    <section id="banding" class="two">
+      <div class="card">
+        <h2>Perbandingan antar petak</h2>
+        <div class="row"><label for="selParam">Parameter</label><select id="selParam"></select></div>
+        <div id="bars" class="bars"></div>
+      </div>
+      <div class="card">
+        <h2>Komposisi status</h2>
+        <div id="donut" class="donutbox"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 6. RIWAYAT PERINGATAN (UI LISA) ==================== -->
+    <section id="peringatan" class="card">
+      <h2>Riwayat peringatan</h2>
+      <div class="row"><label for="selLevel">Level minimum</label>
+        <select id="selLevel"><option value="0">Semua</option><option value="1">Waspada</option><option value="2">Bahaya</option></select></div>
+      <div class="scroll"><table>
+        <thead><tr><th>#</th><th>Waktu</th><th>Petak</th><th>Pesan</th><th>Level</th><th>Aksi</th></tr></thead>
+        <tbody id="alertBody"></tbody>
+      </table></div>
+    </section>
+
+    <!-- ==================== 7. KELOLA PENGGUNA & PERAN (KHUSUS ADMIN - MODUL 2) ==================== -->
+    <section id="pengguna" class="card m2-admin-only" hidden>
+      <h2>Manajemen Pengguna &amp; Peran (RBAC)</h2>
+      <div class="m2-split">
+        <div>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Username</th>
+                  <th>Peran</th>
+                  <th>Perangkat Dimiliki</th>
+                  <th>Pengaturan Peran &amp; Hapus</th>
+                </tr>
+              </thead>
+              <tbody id="userTableBody"></tbody>
+            </table>
+          </div>
+          <div id="userActionMsg" class="banner" style="margin-top:12px;" hidden></div>
+        </div>
+
+        <div style="background:var(--inset);padding:16px;border-radius:12px;border:1px solid var(--line);">
+          <h3 style="margin-top:0;">Tambah Pengguna Baru</h3>
+          <div class="m2-field">
+            <label for="newUsername">Username</label>
+            <input id="newUsername" placeholder="contoh: petani_andi" />
+          </div>
+          <div class="m2-field">
+            <label for="newPassword">Password</label>
+            <input type="password" id="newPassword" placeholder="minimal 4 karakter" />
+          </div>
+          <div class="m2-field">
+            <label for="newUserRole">Peran (Role)</label>
+            <select id="newUserRole">
+              <option value="Operator">Operator (Petani &mdash; Hanya Lahan Sendiri)</option>
+              <option value="Viewer">Viewer (Peneliti &mdash; Hanya Baca)</option>
+              <option value="Admin">Admin (Akses Penuh)</option>
+            </select>
+          </div>
+          <button id="btnAddUser" type="button" class="primary" style="width:100%;">Tambah Pengguna</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 8. GATEWAY IOT: MQTT/HTTP, RETRY & OFFLINE BUFFER (KHUSUS ADMIN - MODUL 2) ==================== -->
+    <section id="gateway" class="card m2-admin-only" hidden>
+      <h2>Gateway IoT &mdash; Konektivitas MQTT/HTTP, Retry &amp; Offline Buffer</h2>
+
+      <div class="m2-status-row">
+        <div class="m2-pill">Jaringan Gateway: <strong id="gwNetState">ONLINE</strong></div>
+        <div class="m2-pill">Antrean Offline Buffer: <strong id="gwBufCount">0</strong></div>
+        <div class="m2-pill">Alarm Buzzer 5V: <strong id="gwBuzzerState">MATI</strong></div>
+        <button id="btnNetOff" type="button" class="danger m2-btn-sm">Putuskan Koneksi (Offline)</button>
+        <button id="btnNetOn" type="button" class="primary m2-btn-sm">Pulihkan &amp; Upload Buffer (Online)</button>
+      </div>
+      <div id="gwNetMsg" class="banner" style="margin-bottom:14px;" hidden></div>
+
+      <div class="m2-split">
+        <div>
+          <h3 style="margin-top:0;">Kirim Telemetri Node ESP32 (HTTP / MQTT &amp; Edge Anomaly)</h3>
+          <div class="m2-form-grid">
+            <div class="m2-field">
+              <label for="simProto">Protokol</label>
+              <select id="simProto">
+                <option value="HTTP">HTTP POST (/api/sensor/data)</option>
+                <option value="MQTT">MQTT Publish (Topik Telemetri)</option>
+              </select>
+            </div>
+            <div class="m2-field">
+              <label for="simDevice">Perangkat Pengirim</label>
+              <select id="simDevice"></select>
+            </div>
+            <div class="m2-field">
+              <label for="simToken">Token Identitas Perangkat</label>
+              <input id="simToken" readonly />
+            </div>
+            <div class="m2-field">
+              <label for="simTarget">Endpoint / Topik Aktif</label>
+              <input id="simTarget" readonly />
+            </div>
+          </div>
+
+          <div class="row" style="margin-bottom:10px;">
+            <button type="button" class="ghost m2-btn-sm" data-preset="normal">Normal (Good)</button>
+            <button type="button" class="ghost m2-btn-sm" data-preset="suspect">Gambut Kering (Suspect)</button>
+            <button type="button" class="ghost m2-btn-sm" data-preset="bad">Sensor Rusak (Bad + Buzzer)</button>
+            <button type="button" class="ghost m2-btn-sm" data-preset="fast">Uji Interval Cepat (429)</button>
+          </div>
+
+          <div class="m2-form-grid">
+            <div class="m2-field"><label for="simTs">Timestamp (detik)</label><input type="number" id="simTs" value="200" /></div>
+            <div class="m2-field"><label for="simMoist">Kelembapan (%)</label><input type="number" step="0.1" id="simMoist" value="67.5" /></div>
+            <div class="m2-field"><label for="simTemp">Suhu (&deg;C)</label><input type="number" step="0.1" id="simTemp" value="28.2" /></div>
+            <div class="m2-field"><label for="simPh">pH Tanah</label><input type="number" step="0.1" id="simPh" value="4.5" /></div>
+            <div class="m2-field"><label for="simEc">EC (mS/cm)</label><input type="number" step="0.1" id="simEc" value="1.2" /></div>
+          </div>
+
+          <button id="btnSendTel" type="button" class="primary" style="width:100%;">Kirim Data Sensor ke Gateway</button>
+          <div id="gwSimMsg" class="banner" style="margin-top:10px;" hidden></div>
+        </div>
+
+        <div>
+          <h3 style="margin-top:0;">Antrean Offline Buffer (Retry Backoff Rekursif)</h3>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Event ID</th>
+                  <th>Perangkat</th>
+                  <th>Status Retry &amp; Alasan</th>
+                </tr>
+              </thead>
+              <tbody id="gwBufBody">
+                <tr><td colspan="3" class="empty">Antrean buffer kosong.</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Kontrak Data Terakhir ke Modul 3 (GET /api/m3/readings)</h3>
+          <pre id="gwM3Json" class="m2-pre">// Menunggu data sensor</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 9. TENTANG ==================== -->
+    <section id="tentang" class="card">
+      <h2>Tentang</h2>
+      <p>Smart Soil IoT memantau kelembapan, suhu, pH, dan EC lahan gambut dengan arsitektur Pemrograman Fungsional (Rust + Axum). Halaman ini memadukan antarmuka visualisasi Modul 3 dengan backend keamanan, konektivitas MQTT/HTTP, offline buffering, dan kontrol akses berbasis peran (RBAC) Modul 2.</p>
+      <h3>Modul Terintegrasi</h3>
+      <ul class="devs">
+        <li><b>Modul 2</b> &middot; IoT Communication, Edge Processing, Device Ownership, &amp; Backend Authentication/RBAC</li>
+        <li><b>Modul 3</b> &middot; Soil Data Platform &amp; Web Dashboard Visualization</li>
+      </ul>
+    </section>
+  </div>
+</div>
+
+<script src="/script.js"></script>
+</body>
+</html>

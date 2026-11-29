@@ -1,35 +1,37 @@
 // ============================================================================
-// PANDUAN PETA KODINGAN TERHADAP WEB UI (DASHBOARD http://localhost:3000)
-// ARSITEKTUR: PURE CORE, IMPERATIVE SHELL (PEMROGRAMAN FUNGSIONAL RUST)
+// PANDUAN PETA KODINGAN MODUL 2 — SMART SOIL IOT (PBL PEMROGRAMAN FUNGSIONAL)
+// ARSITEKTUR: PURE CORE, IMPERATIVE SHELL (http://localhost:3000)
 // ============================================================================
 //
-// 1. KOTAK 1 (Input Data Sensor Edge & Kontrol Interval):
-//    - src/contracts.rs -> Struct RawReading
-//    - src/anomaly.rs   -> check_interval (hemat baterai 18650), validate_and_transform,
-//                          rule_moisture, rule_temperature, rule_ph, rule_ec, should_trigger_buzzer
+// PEMETAAN 6 TUGAS RESMI MODUL 2 KE FILE KODINGAN `.rs`:
 //
-// 2. KOTAK 2 (Simulasi Koneksi & Offline Buffering):
-//    - src/retry.rs     -> hitung_backoff_ms (rekursi murni), enqueue_offline (immutability),
-//                          take_reconnect_batch (irisan buffer murni)
+// 1. KONEKTIVITAS MQTT/HTTP & MEKANISME RETRY:
+//    - src/retry.rs     -> `should_retry`, `hitung_backoff_ms` (rekursi murni 500->1000->2000ms),
+//                          `rencanakan_jadwal_retry`, `parse_mqtt_topic`, `send_with_retry`
+//    - src/main.rs      -> `POST /api/sensor/data` (HTTP) & `POST /api/mqtt/publish` (MQTT)
 //
-// 3. KOTAK 3 (Registrasi Perangkat, Pemetaan Pemilik & RBAC):
-//    - src/device/model.rs      -> Device::with_sampling_interval (immutable struct)
-//    - src/device/registrasi.rs -> Registry::registrasi_murni, ubah_interval_murni, hapus_murni
-//    - src/user/model.rs        -> User::tambah_perangkat_murni, Kepemilikan::tetapkan_lengkap_murni
-//    - src/rbac/role.rs         -> Role::Admin, Operator, Viewer
-//    - src/rbac/validasi.rs     -> validasi_akses (matriks RBAC), otorisasi_aksi_perangkat (komposisi)
+// 2. OFFLINE BUFFERING & UPLOAD-ON-RECONNECT OTOMATIS:
+//    - src/retry.rs     -> `enqueue_after_retry_exhausted`, `take_reconnect_batch` (immutable)
+//    - src/pipeline.rs  -> `flush_offline_buffer_pure` (Higher-Order Function `.fold()`)
 //
-// 4. KOTAK 4 (Output Kontrak ke Modul 3):
-//    - src/contracts.rs -> SoilReading, PlotMeta, QualityFlag (Good, Suspect, Bad)
-//    - Endpoint GET /api/m3/readings -> Kontrak resmi untuk ReadingSink Modul 3
+// 3. PROVISIONING, KONFIGURASI AWAL, & IDENTIFIKASI PERANGKAT:
+//    - src/device/model.rs      -> `Device::provision`, `buat_token_perangkat_murni`, `verifikasi_token`
+//    - src/device/registrasi.rs -> `Registry::registrasi_murni`, `ubah_interval_murni`, `hapus_murni`
 //
-// 5. JANTUNG PIPA PEMROSESAN (PURE CORE ENGINE):
-//    - src/pipeline.rs  -> process_sensor_event_pure (transisi state murni tanpa side-effect),
-//                          flush_offline_buffer_pure (.fold() murni saat upload-on-reconnect)
+// 4. PEMETAAN PERANGKAT <-> PENGGUNA & ISOLASI HAK AKSES:
+//    - src/user/model.rs    -> `Kepemilikan::tetapkan_lengkap_murni`, `ubah_pemilik_murni`, `hapus_pemetaan_murni`
+//    - src/rbac/validasi.rs -> `otorisasi_aksi_perangkat`, `boleh_lihat_perangkat`, `boleh_lihat_reading`
 //
-// 6. SERVER HTTP & EFEK SAMPING (SIDE-EFFECT SHELL):
-//    - src/main.rs      -> Axum Web Server, Mutex state, middleware authenticate
-//    - src/ui.rs        -> Tampilan visual dashboard HTML/CSS
+// 5. AUTENTIKASI BACKEND & PENGELOLAAN PERAN PENGGUNA (RBAC):
+//    - src/user/model.rs    -> `verifikasi_login`, `tambah_user_murni`, `ubah_role_murni`, `hapus_user_murni`
+//    - src/rbac/role.rs     -> `Role::Admin`, `Role::Operator` (Petani), `Role::Viewer` (Read-Only)
+//    - src/rbac/validasi.rs -> `validasi_akses`, `parse_basic_auth`, `parse_bearer_token`
+//
+// 6. KONTROL INTERVAL SAMPLING & DETEKSI ANOMALI EDGE (4 SENSOR GAMBUT + BUZZER 5V):
+//    - src/anomaly.rs   -> `check_interval`, `evaluate_with_rules` (HOF), `rule_moisture`,
+//                          `rule_temperature`, `rule_ph`, `rule_ec`, `determine_quality`,
+//                          `should_trigger_buzzer`, `validate_and_transform`
+//    - src/contracts.rs -> `RawReading`, `SoilReading`, `PlotMeta`, `QualityFlag`, `ReadingSink`
 // ============================================================================
 
 pub mod anomaly;
@@ -38,5 +40,6 @@ pub mod device;
 pub mod pipeline;
 pub mod rbac;
 pub mod retry;
+pub mod server;
 pub mod ui;
 pub mod user;

@@ -1,80 +1,49 @@
-# Smart Soil IoT — Modul 2: IoT Communication, Edge Processing, and User Management
+# Smart Soil IoT — Modul 2: IoT Communication, Edge Processing, and User Management (Terpadu dengan Web UI Modul 3)
 
-Proyek **Pemrograman Fungsional (Rust + Axum)** untuk sistem pemantauan tanah pertanian lahan gambut (*Peatland Agriculture*).
-
----
-
-## 1. Arsitektur: Pemisahan *Pure Functions* vs *Side-Effect Shell*
-
-Sesuai prinsip **Functional Programming**, kode di repositori ini dipisahkan secara tegas menjadi dua lapisan:
-
-1. **Pure Core (100% Fungsi Murni, Immutable, Higher-Order Function, Rekursi, & Komposisi):**
-   - [`src/contracts.rs`](src/contracts.rs) — Kontrak data integrasi antar-modul (`RawReading`, `SoilReading`, `PlotMeta`, `QualityFlag`, `ReadingSink`).
-   - [`src/anomaly.rs`](src/anomaly.rs) — Validasi 4 sensor tanah gambut sesuai **RAB Modul 1** (`DFRobot Capacitive Moisture + ADS1115`, `DS18B20 Temperature Probe`, `Sensor pH Analog + DMS`, `DFRobot Gravity TDS/EC`), deteksi anomali edge dengan *Higher-Order Function* (`evaluate_with_rules`), alarm fisik `Buzzer 5V`, dan kontrol interval sampling (`check_interval`).
-   - [`src/retry.rs`](src/retry.rs) — Kebijakan retry (`should_retry`), perhitungan jeda *exponential backoff* **rekursif murni** (`hitung_backoff_ms`), dan manajemen antrean **Offline Buffering** imutabel (`enqueue_offline`, `take_reconnect_batch`).
-   - [`src/device/`](src/device/mod.rs), [`src/user/`](src/user/mod.rs), [`src/rbac/`](src/rbac/mod.rs) — Registrasi perangkat imutabel (`registrasi_murni`), pemetaan kepemilikan perangkat & petak lahan (`Kepemilikan` + `PlotMeta`), serta matriks otorisasi RBAC (`Admin`, `Operator`, `Viewer`).
-   - [`src/pipeline.rs`](src/pipeline.rs) — Komposisi fungsi *end-to-end* (`process_sensor_event_pure` dan `flush_offline_buffer_pure` menggunakan `.fold()`).
-2. **Side-Effect Shell & Visualisasi Web UI:**
-   - [`src/main.rs`](src/main.rs) — Server HTTP **Axum**, middleware autentikasi `X-API-Key`, dan endpoint REST API.
-   - [`src/ui.rs`](src/ui.rs) — **Dashboard Web UI Interaktif** (`http://localhost:3000`) untuk simulasi pengiriman sensor, *Offline Buffering & Upload-on-Reconnect*, *Device Provisioning*, pengujian RBAC, dan inspeksi JSON kontrak Modul 3.
+Proyek **Pemrograman Fungsional (Rust + Axum)** untuk sistem pemantauan tanah pertanian lahan gambut (*Peatland Agriculture*) yang memadukan **Web Dashboard Visualisasi Modul 3 (`web/`)** dengan **Backend Keamanan, Autentikasi/RBAC, Pemetaan Perangkat–Pengguna, Konektivitas MQTT/HTTP, Offline Buffering, & Edge Processing Modul 2**.
 
 ---
 
-## 2. Kontrak Integrasi Antar-Modul (Modul 1 -> Modul 2 -> Modul 3)
+## 1. Pemenuhan 6 Tugas Utama Modul 2
 
-```mermaid
-flowchart LR
-    M1["Modul 1 (RAB Hardware)\nESP32 + SIM7000E + ADS1115\nDS18B20, Moisture, pH+DMS, EC"]
-    M2["Modul 2 (Gateway & Edge)\nCek Interval, Anomali, Offline Buffer,\nDevice-User-Plot Mapping & RBAC"]
-    M3["Modul 3 (Platform & Visualisasi)\nReadingSink (SoilReading + PlotMeta)"]
-
-    M1 -->|"RawReading (HTTP JSON)"| M2
-    M2 -->|"SoilReading + PlotMeta"| M3
-```
-
-### Format Output ke Modul 3 (`SoilReading` & `PlotMeta`)
-```json
-{
-  "soil_reading": {
-    "device_id": "ESP32-GAMBUT-01",
-    "plot_id": "PLOT-KALTENG-01",
-    "ts": "2026-11-01T10:30:00Z",
-    "moisture_pct": 68.5,
-    "temperature_c": 28.4,
-    "ph": 4.5,
-    "ec_ms_cm": 1.2,
-    "quality": "good"
-  },
-  "plot_meta": {
-    "plot_id": "PLOT-KALTENG-01",
-    "name": "Petak Nanas Gambut Blok A",
-    "latitude": -2.2083,
-    "longitude": 113.9167,
-    "area_ha": 1.5,
-    "plant": "nanas"
-  }
-}
-```
+1. **MQTT/HTTP Connectivity with Retry Logic (`src/retry.rs`, `src/server.rs`):**
+   - Mendukung telemetri HTTP (`POST /api/sensor/data`) maupun MQTT (`POST /api/mqtt/publish` dengan topik `smart-soil/v1/{device_id}/telemetry`).
+   - Kebijakan retry murni (`should_retry`) dan jeda *exponential backoff* **rekursif murni** (`hitung_backoff_ms`: `500ms -> 1000ms -> 2000ms`).
+2. **Offline Buffering & Automatic Reconnection (`src/retry.rs`, `src/pipeline.rs`):**
+   - Antrean imutabel `Vec<BufferedItem>` (`enqueue_after_retry_exhausted`, `take_reconnect_batch`) ketika jaringan terputus (*Offline*).
+   - Pengiriman otomatis saat koneksi pulih (*upload-on-reconnect*) menggunakan *Higher-Order Function* `.fold()` (`flush_offline_buffer_pure`).
+3. **Device Provisioning, Initial Configuration, & Identification (`src/device/`):**
+   - Pendaftaran perangkat baru beserta interval awal dan token identifikasi unik `device_token` (`Device::provision`, `buat_token_perangkat_murni`, `Device::verifikasi_token`).
+   - Manajemen siklus hidup perangkat imutabel (`registrasi_murni`, `ubah_interval_murni`, `hapus_murni`).
+4. **Device–User Ownership Mapping & Access Controls (`src/user/`, `src/rbac/`):**
+   - Pemetaan relasi perangkat ke pemilik & metadata petak `PlotMeta` (`tetapkan_lengkap_murni`, `ubah_pemilik_murni`, `hapus_pemetaan_murni`).
+   - Isolasi visibilitas data & kontrol di sisi backend (`boleh_lihat_perangkat`, `boleh_lihat_reading`, `otorisasi_aksi_perangkat`) pada `GET /api/v1/overview` dan `GET /api/state`.
+5. **Backend Authentication & Role Management (`src/user/model.rs`, `src/rbac/validasi.rs`, `src/server.rs`):**
+   - Autentikasi sesi `Bearer` dan `HTTP Basic Authentication` (`verifikasi_login`, `parse_basic_auth`, `parse_bearer_token`).
+   - Pengelolaan pengguna & peran oleh Admin (`tambah_user_murni`, `ubah_role_murni`, `hapus_user_murni`).
+6. **Sampling Interval Control & Edge Anomaly Detection (`src/anomaly.rs`):**
+   - Kontrol laju pengiriman data (`check_interval`, penolakan `HTTP 429` saat terlalu cepat).
+   - Evaluasi deklaratif 4 sensor tanah gambut (`Moisture`, `Temperature`, `pH`, `EC`) memakai *Higher-Order Function* `evaluate_with_rules` + alarm fisik `Buzzer 5V` (`should_trigger_buzzer`).
 
 ---
 
-## 3. Pembagian Tugas Tim (4 Anggota Modul 2)
+## 2. Akun Demo & Hak Akses Berbasis Peran (Satu Web UI Terpadu)
 
-| Anggota | Tanggung Jawab Utama | File Modul | Konsep Fungsional |
-|---------|----------------------|------------|-------------------|
-| **Anggota 1 (Module Lead)** | Arsitektur Pure vs Side-Effect, Server Axum, Kontrak Integrasi M1-M2-M3, & Web Dashboard UI | `src/contracts.rs`, `src/pipeline.rs`, `src/main.rs`, `src/ui.rs` | Komposisi pipeline (`fold`, `and_then`), pemisahan I/O dari Pure Core |
-| **Anggota 2** | Edge Anomaly Detection (4 Sensor Tanah Gambut RAB M1), Buzzer Alarm, & Sampling Interval Control | `src/anomaly.rs` | *Pure Functions*, *Higher-Order Function* (`evaluate_with_rules`, `filter_map`), *Pattern Matching* |
-| **Anggota 3** | Konektivitas IoT (SIM7000E), Auto-Retry Policy, & Offline Buffering (*Upload-on-Reconnect*) | `src/retry.rs` | **Rekursi Murni** (`hitung_backoff_ms`), *Immutable Vec Chaining* (`enqueue_offline`, `take_reconnect_batch`) |
-| **Anggota 4** | Device Provisioning, Pemetaan Kepemilikan (`Device -> User -> PlotMeta`), Autentikasi API Key & RBAC | `src/device/`, `src/user/`, `src/rbac/` | *Immutable Struct Updates* (`registrasi_murni`, `tetapkan_lengkap_murni`), *Pure Pattern Matching* RBAC |
+| Username | Password | Role | Hak Akses di Backend & Tampilan Web UI |
+|---|---|---|---|
+| `admin_utama` | `admin123` | **Admin** | Melihat seluruh petak, grafik, & peringatan; mendaftarkan (*provision*) perangkat baru, mengubah interval, memindahkan pemilik perangkat, menghapus perangkat; mengelola pengguna & peran (`Pengguna & Peran`); serta mengontrol koneksi MQTT/HTTP & *Offline Buffer* (`Gateway IoT`). |
+| `petani_budi` | `budi123` | **Operator** | **Hanya** melihat Petak Nanas & perangkat miliknya sendiri (`ESP32-GAMBUT-01`), **hanya** melihat grafik/data/peringatan dari lahannya sendiri, dan **hanya** bisa mengubah interval sampling perangkat miliknya sendiri. |
+| `petani_siti` | `siti123` | **Operator** | **Hanya** melihat Petak Padi Gambut & perangkat miliknya sendiri (`ESP32-GAMBUT-02`), **hanya** melihat grafik/data/peringatan dari lahannya sendiri, dan **hanya** bisa mengubah interval sampling perangkat miliknya sendiri. |
+| `peneliti_rina` | `rina123` | **Viewer** | **100% Read-Only**: Hanya melihat dashboard visualisasi, grafik tren, peta status, perbandingan, dan riwayat peringatan dari data sensor yang sudah masuk — tanpa tombol/form untuk menambah, mengubah, atau menghapus apa pun. |
 
 ---
 
-## 4. Cara Menjalankan Server & Pengujian
+## 3. Cara Menjalankan Server & Pengujian
 
 ```bash
-# 1. Jalankan seluruh Unit Test & Integration Test
+# 1. Jalankan seluruh Unit Test & Pengujian Handler Backend
 cargo test
 
-# 2. Jalankan Server Axum & buka Web Dashboard UI di http://localhost:3000
+# 2. Jalankan Server Axum & buka Web Dashboard di http://localhost:3000
 cargo run
 ```
