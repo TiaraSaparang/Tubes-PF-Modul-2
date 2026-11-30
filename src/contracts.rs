@@ -12,8 +12,23 @@ use serde::{Deserialize, Serialize};
 pub enum Parameter {
     Moisture,
     Temperature,
+    Npk,
     Ph,
     Ec,
+}
+
+// ----------------------------------------------------------------------------
+// KATEGORI NUTRISI NPK (SESUAI SOIL_CONTRACTS TERBARU)
+// - TooLittle : Kadar NPK terlalu rendah / defisiensi
+// - Ideal      : Kadar NPK optimal untuk tanaman gambut
+// - TooMuch    : Kadar NPK berlebih
+// ----------------------------------------------------------------------------
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NutrientCategory {
+    TooLittle,
+    Ideal,
+    TooMuch,
 }
 
 // ----------------------------------------------------------------------------
@@ -43,8 +58,14 @@ pub struct RawReading {
     pub timestamp_sec: u64,
     pub moisture_raw: f32,
     pub temperature_raw: f32,
+    #[serde(default = "default_npk_raw")]
+    pub npk_raw: f32,
     pub ph_raw: f32,
     pub ec_raw: f32,
+}
+
+fn default_npk_raw() -> f32 {
+    50.0
 }
 
 // ----------------------------------------------------------------------------
@@ -58,6 +79,8 @@ pub struct SoilReading {
     pub ts: String,
     pub moisture_pct: f32,
     pub temperature_c: f32,
+    pub npk_pct: f32,
+    pub npk_category: NutrientCategory,
     pub ph: f32,
     pub ec_ms_cm: f32,
     pub quality: QualityFlag,
@@ -72,6 +95,7 @@ impl SoilReading {
         match param {
             Parameter::Moisture => self.moisture_pct,
             Parameter::Temperature => self.temperature_c,
+            Parameter::Npk => self.npk_pct,
             Parameter::Ph => self.ph,
             Parameter::Ec => self.ec_ms_cm,
         }

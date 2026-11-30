@@ -215,6 +215,7 @@ mod tests {
             timestamp_sec: 100,
             moisture_raw: 65.0,
             temperature_raw: 28.0,
+            npk_raw: 52.0,
             ph_raw: 4.5,
             ec_raw: 1.1,
         }

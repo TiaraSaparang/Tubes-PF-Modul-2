@@ -21,7 +21,7 @@
 // 5. Output Fisik                    : Buzzer Aktif 5V (Menyala saat kualitas BAD / kabel putus)
 // ============================================================================
 
-use crate::contracts::{PlotMeta, QualityFlag, RawReading, SoilReading};
+use crate::contracts::{NutrientCategory, PlotMeta, QualityFlag, RawReading, SoilReading};
 use serde::{Deserialize, Serialize};
 
 // ----------------------------------------------------------------------------
@@ -145,6 +145,24 @@ pub fn classify_ec(ec_ms_cm: f32) -> SensorStatus {
     }
 }
 
+// ----------------------------------------------------------------------------
+// SENSOR 5: KADAR HARA NPK (Kategori: TooLittle, Ideal, TooMuch)
+// - Rentang Ideal Gambut : 35.0% ..= 75.0%
+// - Di bawah 35%        : TooLittle (Defisiensi unsur hara)
+// - Di atas 75%         : TooMuch (Over-fertilization / salinitas berlebih)
+// ----------------------------------------------------------------------------
+pub fn classify_npk(npk_pct: f32) -> (NutrientCategory, SensorStatus) {
+    if !npk_pct.is_finite() || !(0.0..=100.0).contains(&npk_pct) {
+        (NutrientCategory::TooLittle, SensorStatus::CriticalAnomaly)
+    } else if npk_pct < 35.0 {
+        (NutrientCategory::TooLittle, SensorStatus::Warning)
+    } else if npk_pct > 75.0 {
+        (NutrientCategory::TooMuch, SensorStatus::Warning)
+    } else {
+        (NutrientCategory::Ideal, SensorStatus::Normal)
+    }
+}
+
 // ============================================================================
 // BAGIAN 3: PURE HIGHER-ORDER FUNCTION (EVALUASI DAFTAR ATURAN ATURAN ANOMALI)
 // ============================================================================
@@ -222,12 +240,29 @@ pub fn rule_ec(raw: &RawReading) -> Option<String> {
     }
 }
 
-// Array konstan 4 aturan sensor tanah gambut
-pub const STANDARD_PEATLAND_RULES: [RuleFn; 4] = [
+// Aturan 5: Deteksi Kandungan Nutrisi NPK
+pub fn rule_npk(raw: &RawReading) -> Option<String> {
+    match classify_npk(raw.npk_raw).1 {
+        SensorStatus::Normal => None,
+        SensorStatus::Warning => Some(format!(
+            "Peringatan NPK Tanah: {:.1}% ({:?}) di luar ambang ideal gambut (35-75%)",
+            raw.npk_raw,
+            classify_npk(raw.npk_raw).0
+        )),
+        SensorStatus::CriticalAnomaly => Some(format!(
+            "KRITIS Sensor NPK: nilai {:.1}% tidak valid / di luar rentang (0-100%)!",
+            raw.npk_raw
+        )),
+    }
+}
+
+// Array konstan aturan sensor tanah gambut
+pub const STANDARD_PEATLAND_RULES: [RuleFn; 5] = [
     rule_moisture,
     rule_temperature,
     rule_ph,
     rule_ec,
+    rule_npk,
 ];
 
 // Menjalankan evaluasi 4 aturan anomali sensor secara deklaratif
@@ -252,11 +287,12 @@ pub fn determine_quality(raw: &RawReading) -> QualityFlag {
         classify_temperature(raw.temperature_raw),
         classify_ph(raw.ph_raw),
         classify_ec(raw.ec_raw),
+        classify_npk(raw.npk_raw).1,
     ];
 
-    if statuses.iter().any(|s| *s == SensorStatus::CriticalAnomaly) {
+    if statuses.contains(&SensorStatus::CriticalAnomaly) {
         QualityFlag::Bad
-    } else if statuses.iter().any(|s| *s == SensorStatus::Warning) {
+    } else if statuses.contains(&SensorStatus::Warning) {
         QualityFlag::Suspect
     } else {
         QualityFlag::Good
@@ -295,6 +331,7 @@ pub fn validate_finite_numbers(raw: &RawReading) -> Result<&RawReading, String> 
     let values = [
         raw.moisture_raw,
         raw.temperature_raw,
+        raw.npk_raw,
         raw.ph_raw,
         raw.ec_raw,
     ];
@@ -324,6 +361,8 @@ pub fn validate_and_transform(raw: &RawReading, plot: &PlotMeta) -> Result<SoilR
             ts: valid_raw.ts.clone(),
             moisture_pct: valid_raw.moisture_raw,
             temperature_c: valid_raw.temperature_raw,
+            npk_pct: valid_raw.npk_raw,
+            npk_category: classify_npk(valid_raw.npk_raw).0,
             ph: valid_raw.ph_raw,
             ec_ms_cm: valid_raw.ec_raw,
             quality: determine_quality(valid_raw),
@@ -345,6 +384,7 @@ mod tests {
             timestamp_sec: 100,
             moisture_raw: moisture,
             temperature_raw: temp,
+            npk_raw: 50.0,
             ph_raw: ph,
             ec_raw: ec,
         }
