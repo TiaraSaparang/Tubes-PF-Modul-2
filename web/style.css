@@ -240,9 +240,6 @@ h2.hk{margin:0 0 12px}
 .m2-field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
 .m2-field label{font-size:13px;font-weight:600;color:var(--muted)}
 .m2-field input,.m2-field select{width:100%}
-.m2-quick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-.m2-quick button{min-height:36px;padding:6px 10px;font-size:12.5px;background:var(--inset)}
-.m2-quick button:hover{background:#e3e7dc}
 
 .m2-userbox{margin-top:auto;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
 .m2-userbox-info{display:flex;flex-direction:column;gap:2px;font-size:13px}

@@ -549,15 +549,6 @@ $("btnAddUser").onclick = async () => {
 };
 
 document.addEventListener("click", (e) => {
-  const q = e.target.closest("button[data-quick]");
-  if (q) {
-    const [u, p] = q.dataset.quick.split(":");
-    $("loginUser").value = u;
-    $("loginPass").value = p;
-    doLogin();
-    return;
-  }
-
   const c = e.target.closest(".chips button");
   if (c && state.data) { state.param = c.dataset.p; renderChips(); renderGrafik(); renderHeat(); return; }
 
