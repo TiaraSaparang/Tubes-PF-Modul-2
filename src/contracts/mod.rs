@@ -1,8 +1,12 @@
 // ============================================================================
-// FILE: src/contracts.rs
+// FILE: src/contracts/mod.rs
 // STATUS: PURE CONTRACTS (Struktur Data Antarmodul Tanpa Efek Samping)
 // HUBUNGAN KE WEB UI: KOTAK 1 (Input Sensor) & KOTAK 4 (Output JSON ke Modul 3)
 // ============================================================================
+
+pub mod m1_adapter;
+
+pub use m1_adapter::*;
 
 use serde::{Deserialize, Serialize};
 
@@ -20,8 +24,8 @@ pub enum Parameter {
 // ----------------------------------------------------------------------------
 // KATEGORI NUTRISI NPK (SESUAI SOIL_CONTRACTS TERBARU)
 // - TooLittle : Kadar NPK terlalu rendah / defisiensi
-// - Ideal      : Kadar NPK optimal untuk tanaman gambut
-// - TooMuch    : Kadar NPK berlebih
+// - Ideal     : Kadar NPK optimal untuk tanaman gambut
+// - TooMuch   : Kadar NPK berlebih
 // ----------------------------------------------------------------------------
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

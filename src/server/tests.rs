@@ -1,0 +1,396 @@
+use super::auth::login_handler;
+use super::devices::{delete_device_handler, register_device_handler, update_interval_handler};
+use super::ingest::{
+    get_m3_readings_handler, network_mode_handler, sensor_m1_snapshot_handler, sensor_mqtt_handler,
+};
+use super::overview::{get_overview_handler, get_state_handler};
+use super::users::add_user_handler;
+use super::{
+    AddUserPayload, AppState, DeleteDevicePayload, LoginPayload, LoginResponse,
+    M1SnapshotIngestPayload, MqttPublishPayload, NetworkModePayload, OverviewQuery,
+    OverviewResponse, RegisterDevicePayload, StateView, UpdateIntervalPayload,
+};
+use crate::contracts::{
+    M1Moisture, M1Npk, M1Ph, M1Snapshot, M1TdsEc, M1Temperature, M3IngestEnvelope,
+    NutrientCategory, PlotMeta, QualityFlag, RawReading,
+};
+use axum::{
+    body::to_bytes,
+    extract::{Json, Query, State},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
+};
+
+async fn read_json<T: serde::de::DeserializeOwned>(resp: Response) -> (StatusCode, T) {
+    let status = resp.status();
+    let bytes = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    let val = serde_json::from_slice(&bytes).unwrap();
+    (status, val)
+}
+
+fn bearer_headers(token: &str) -> HeaderMap {
+    let mut h = HeaderMap::new();
+    h.insert(
+        header::AUTHORIZATION,
+        HeaderValue::from_str(&format!("Bearer {}", token)).unwrap(),
+    );
+    h
+}
+
+fn basic_headers(encoded: &str) -> HeaderMap {
+    let mut h = HeaderMap::new();
+    h.insert(
+        header::AUTHORIZATION,
+        HeaderValue::from_str(&format!("Basic {}", encoded)).unwrap(),
+    );
+    h
+}
+
+#[tokio::test]
+async fn test_backend_auth_overview_and_strict_role_isolation() {
+    let state = AppState::new_default();
+
+    // 1. Tanpa login -> GET /api/state dan /api/v1/overview wajib 401 Unauthorized
+    let unauth_state = get_state_handler(State(state.clone()), HeaderMap::new()).await;
+    assert_eq!(unauth_state.status(), StatusCode::UNAUTHORIZED);
+
+    let unauth_ov = get_overview_handler(
+        State(state.clone()),
+        HeaderMap::new(),
+        Query(OverviewQuery {
+            hours: Some(24),
+            slots: Some(24),
+        }),
+    )
+    .await;
+    assert_eq!(unauth_ov.status(), StatusCode::UNAUTHORIZED);
+
+    // 2. Login sebagai Petani Budi (Operator)
+    let login_resp = login_handler(
+        State(state.clone()),
+        Json(LoginPayload {
+            username: "petani_budi".to_string(),
+            password: "budi123".to_string(),
+        }),
+    )
+    .await
+    .into_response();
+    let (st, budi_login): (StatusCode, LoginResponse) = read_json(login_resp).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(budi_login.success);
+    let budi_hdr = bearer_headers(&budi_login.token.unwrap());
+
+    // Overview & State untuk Budi HANYA berisi Petak Nanas milik Budi (PLOT-KALTENG-01)
+    let ov_resp = get_overview_handler(
+        State(state.clone()),
+        budi_hdr.clone(),
+        Query(OverviewQuery {
+            hours: Some(24),
+            slots: Some(24),
+        }),
+    )
+    .await;
+    let (st, budi_ov): (StatusCode, OverviewResponse) = read_json(ov_resp).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(budi_ov.plots.len(), 1);
+    assert_eq!(budi_ov.plots[0].plot.plot_id, "PLOT-KALTENG-01");
+
+    let st_resp = get_state_handler(State(state.clone()), budi_hdr.clone()).await;
+    let (st, budi_state): (StatusCode, StateView) = read_json(st_resp).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(budi_state.devices.len(), 1);
+    assert_eq!(budi_state.devices[0].id, "ESP32-GAMBUT-01");
+    assert_eq!(budi_state.m3_sink_records.len(), 6);
+    assert!(
+        budi_state
+            .m3_sink_records
+            .iter()
+            .all(|r| r.owner_username == "petani_budi")
+    );
+    assert!(budi_state.users.is_empty());
+
+    // Budi BOLEH ubah interval alat sendiri, DITOLAK (403) untuk alat Siti & Hapus alat
+    let budi_own = update_interval_handler(
+        State(state.clone()),
+        budi_hdr.clone(),
+        Json(UpdateIntervalPayload {
+            device_id: "ESP32-GAMBUT-01".to_string(),
+            interval_sec: 25,
+        }),
+    )
+    .await;
+    assert_eq!(budi_own.status(), StatusCode::OK);
+
+    let budi_other = update_interval_handler(
+        State(state.clone()),
+        budi_hdr.clone(),
+        Json(UpdateIntervalPayload {
+            device_id: "ESP32-GAMBUT-02".to_string(),
+            interval_sec: 25,
+        }),
+    )
+    .await;
+    assert_eq!(budi_other.status(), StatusCode::FORBIDDEN);
+
+    let budi_del = delete_device_handler(
+        State(state.clone()),
+        budi_hdr,
+        Json(DeleteDevicePayload {
+            device_id: "ESP32-GAMBUT-01".to_string(),
+        }),
+    )
+    .await;
+    assert_eq!(budi_del.status(), StatusCode::FORBIDDEN);
+
+    // 3. Peneliti Rina (Viewer) via HTTP Basic Auth ("peneliti_rina:rina123" -> base64)
+    let rina_hdr = basic_headers("cGVuZWxpdGlfcmluYTpyaW5hMTIz");
+    let rina_ov_resp = get_overview_handler(
+        State(state.clone()),
+        rina_hdr.clone(),
+        Query(OverviewQuery {
+            hours: Some(24),
+            slots: Some(24),
+        }),
+    )
+    .await;
+    let (st, rina_ov): (StatusCode, OverviewResponse) = read_json(rina_ov_resp).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(rina_ov.plots.len(), 2);
+
+    let rina_st_resp = get_state_handler(State(state.clone()), rina_hdr.clone()).await;
+    let (_, rina_state): (StatusCode, StateView) = read_json(rina_st_resp).await;
+    assert_eq!(rina_state.m3_sink_records.len(), 12);
+    assert!(rina_state.devices[0].device_token.is_none());
+
+    let rina_ctrl = update_interval_handler(
+        State(state.clone()),
+        rina_hdr,
+        Json(UpdateIntervalPayload {
+            device_id: "ESP32-GAMBUT-01".to_string(),
+            interval_sec: 30,
+        }),
+    )
+    .await;
+    assert_eq!(rina_ctrl.status(), StatusCode::FORBIDDEN);
+
+    // 4. Admin via HTTP Basic Auth ("admin_utama:admin123" -> base64)
+    let admin_hdr = basic_headers("YWRtaW5fdXRhbWE6YWRtaW4xMjM=");
+    let add_u = add_user_handler(
+        State(state.clone()),
+        admin_hdr.clone(),
+        Json(AddUserPayload {
+            username: "petani_andi".to_string(),
+            password: "andi123".to_string(),
+            role: "Operator".to_string(),
+        }),
+    )
+    .await;
+    assert_eq!(add_u.status(), StatusCode::CREATED);
+
+    let reg_dev = register_device_handler(
+        State(state.clone()),
+        admin_hdr,
+        Json(RegisterDevicePayload {
+            device_id: "ESP32-GAMBUT-03".to_string(),
+            nama: "Node Blok C".to_string(),
+            tipe: "ESP32 + SIM7000E".to_string(),
+            initial_interval_sec: Some(20),
+            owner_username: "petani_andi".to_string(),
+            plot_meta: PlotMeta {
+                plot_id: "PLOT-KALTENG-03".to_string(),
+                name: "Petak Blok C".to_string(),
+                latitude: -2.22,
+                longitude: 113.93,
+                area_ha: 1.2,
+                plant: "cabai".to_string(),
+            },
+        }),
+    )
+    .await;
+    assert_eq!(reg_dev.status(), StatusCode::CREATED);
+
+    // 5. MQTT Telemetry + Offline Buffering + Upload-on-Reconnect
+    let net_off = network_mode_handler(
+        State(state.clone()),
+        Json(NetworkModePayload { online: false }),
+    )
+    .await
+    .into_response();
+    assert_eq!(net_off.status(), StatusCode::OK);
+
+    let mut dev_hdr = HeaderMap::new();
+    dev_hdr.insert(
+        "X-Device-Token",
+        HeaderValue::from_static("devtok-esp32-gambut-03"),
+    );
+    let mqtt_pub = sensor_mqtt_handler(
+        State(state.clone()),
+        dev_hdr,
+        Json(MqttPublishPayload {
+            topic: "smart-soil/v1/ESP32-GAMBUT-03/telemetry".to_string(),
+            payload: RawReading {
+                event_id: "evt-mqtt-301".to_string(),
+                device_id: "ESP32-GAMBUT-03".to_string(),
+                ts: "2026-11-30T07:00:00Z".to_string(),
+                timestamp_sec: 500,
+                moisture_raw: 64.0,
+                temperature_raw: 28.0,
+                npk_raw: 52.0,
+                ph_raw: 4.7,
+                ec_raw: 1.3,
+            },
+        }),
+    )
+    .await;
+    assert_eq!(mqtt_pub.status(), StatusCode::ACCEPTED);
+
+    let net_on = network_mode_handler(
+        State(state.clone()),
+        Json(NetworkModePayload { online: true }),
+    )
+    .await
+    .into_response();
+    assert_eq!(net_on.status(), StatusCode::OK);
+
+    let m3_resp = get_m3_readings_handler(State(state)).await.into_response();
+    let (_, m3_all): (StatusCode, Vec<M3IngestEnvelope>) = read_json(m3_resp).await;
+    assert_eq!(m3_all.len(), 13);
+}
+
+#[tokio::test]
+async fn test_m1_snapshot_handler_with_token_and_fault_buzzer() {
+    let state = AppState::new_default();
+
+    let mut bad_tok = HeaderMap::new();
+    bad_tok.insert("X-Device-Token", HeaderValue::from_static("token-palsu"));
+    let normal_snap = M1Snapshot {
+        msg_type: "snapshot".to_string(),
+        cycle: 1,
+        soil_moisture: M1Moisture {
+            status: "ok".to_string(),
+            raw: 1200,
+            pct: 65.0,
+        },
+        temperature: M1Temperature {
+            status: "ok".to_string(),
+            c: Some(27.5),
+        },
+        npk: M1Npk {
+            status: "ok".to_string(),
+            category_code: Some(2),
+            category: Some("ideal".to_string()),
+            value: Some(45.0),
+            index: Some(145.0),
+        },
+        ph: M1Ph {
+            status: "ok".to_string(),
+            raw_12bit: 2000,
+            adc_10bit: 500,
+            value: Some(4.4),
+        },
+        tds_ec: M1TdsEc {
+            status: "ok".to_string(),
+            raw_12bit: 800,
+            voltage: 0.644,
+            ec_us_cm: 520.5,
+            tds_ppm: 260.2,
+            temp_compensated: true,
+        },
+    };
+
+    // Token salah harus ditolak 401
+    let denied = sensor_m1_snapshot_handler(
+        State(state.clone()),
+        bad_tok,
+        Json(M1SnapshotIngestPayload {
+            event_id: "evt-m1-h1".to_string(),
+            device_id: "ESP32-GAMBUT-01".to_string(),
+            ts: Some("2026-12-03T08:00:00Z".to_string()),
+            timestamp_sec: 1000,
+            snapshot: normal_snap.clone(),
+        }),
+    )
+    .await;
+    assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
+
+    // Token benar -> EC dikonversi ke mS/cm dan NPK Ideal
+    let mut ok_tok = HeaderMap::new();
+    ok_tok.insert(
+        "X-Device-Token",
+        HeaderValue::from_static("devtok-esp32-gambut-01"),
+    );
+    let ok_resp = sensor_m1_snapshot_handler(
+        State(state.clone()),
+        ok_tok.clone(),
+        Json(M1SnapshotIngestPayload {
+            event_id: "evt-m1-h2".to_string(),
+            device_id: "ESP32-GAMBUT-01".to_string(),
+            ts: Some("2026-12-03T08:00:00Z".to_string()),
+            timestamp_sec: 1000,
+            snapshot: normal_snap,
+        }),
+    )
+    .await;
+    assert_eq!(ok_resp.status(), StatusCode::OK);
+
+    // Sensor timeout/null -> Bad + Buzzer aktif
+    let fault_snap = M1Snapshot {
+        msg_type: "snapshot".to_string(),
+        cycle: 2,
+        soil_moisture: M1Moisture {
+            status: "ok".to_string(),
+            raw: 1200,
+            pct: 65.0,
+        },
+        temperature: M1Temperature {
+            status: "error".to_string(),
+            c: None,
+        },
+        npk: M1Npk {
+            status: "timeout".to_string(),
+            category_code: None,
+            category: None,
+            value: None,
+            index: None,
+        },
+        ph: M1Ph {
+            status: "ok".to_string(),
+            raw_12bit: 2000,
+            adc_10bit: 500,
+            value: Some(4.4),
+        },
+        tds_ec: M1TdsEc {
+            status: "ok".to_string(),
+            raw_12bit: 800,
+            voltage: 0.644,
+            ec_us_cm: 520.5,
+            tds_ppm: 260.2,
+            temp_compensated: true,
+        },
+    };
+    let fault_resp = sensor_m1_snapshot_handler(
+        State(state.clone()),
+        ok_tok,
+        Json(M1SnapshotIngestPayload {
+            event_id: "evt-m1-h3".to_string(),
+            device_id: "ESP32-GAMBUT-01".to_string(),
+            ts: Some("2026-12-03T08:01:00Z".to_string()),
+            timestamp_sec: 1060,
+            snapshot: fault_snap,
+        }),
+    )
+    .await;
+    assert_eq!(fault_resp.status(), StatusCode::OK);
+
+    let m3_resp = get_m3_readings_handler(State(state)).await.into_response();
+    let (_, m3_all): (StatusCode, Vec<M3IngestEnvelope>) = read_json(m3_resp).await;
+    let last_ok = &m3_all[m3_all.len() - 2];
+    assert_eq!(last_ok.reading.quality, QualityFlag::Good);
+    assert_eq!(last_ok.reading.npk_category, NutrientCategory::Ideal);
+    assert!((last_ok.reading.ec_ms_cm - 0.5205).abs() < 1e-5);
+    assert!(!last_ok.buzzer_alarm_active);
+
+    let last_fault = m3_all.last().unwrap();
+    assert_eq!(last_fault.reading.quality, QualityFlag::Bad);
+    assert!(last_fault.buzzer_alarm_active);
+}

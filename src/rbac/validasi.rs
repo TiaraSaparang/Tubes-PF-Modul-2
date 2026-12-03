@@ -50,13 +50,12 @@ impl Aksi {
 // - Viewer   : Hanya boleh Baca data yang sudah masuk (Read-Only)
 // ----------------------------------------------------------------------------
 pub fn validasi_akses(role: &Role, aksi: &Aksi) -> bool {
-    match (role, aksi) {
-        (Role::Admin, _) => true,
-        (Role::Operator, Aksi::Baca) => true,
-        (Role::Operator, Aksi::Kontrol) => true,
-        (Role::Viewer, Aksi::Baca) => true,
-        _ => false,
-    }
+    matches!(
+        (role, aksi),
+        (Role::Admin, _)
+            | (Role::Operator, Aksi::Baca | Aksi::Kontrol)
+            | (Role::Viewer, Aksi::Baca)
+    )
 }
 
 // ----------------------------------------------------------------------------
@@ -64,11 +63,7 @@ pub fn validasi_akses(role: &Role, aksi: &Aksi) -> bool {
 // Memastikan Petani Budi HANYA melihat perangkat & data sensor miliknya sendiri,
 // Admin melihat semua, dan Viewer melihat data tervalidasi secara Read-Only.
 // ----------------------------------------------------------------------------
-pub fn boleh_lihat_perangkat(
-    role: &Role,
-    username: &str,
-    pemilik_perangkat: Option<&str>,
-) -> bool {
+pub fn boleh_lihat_perangkat(role: &Role, username: &str, pemilik_perangkat: Option<&str>) -> bool {
     match role {
         Role::Admin | Role::Viewer => true,
         Role::Operator => pemilik_perangkat == Some(username),
@@ -251,33 +246,33 @@ mod tests {
         let kep = Kepemilikan::new().tetapkan_lengkap_murni("ESP32-01", "petani_budi", plot);
 
         // Budi (Operator & pemilik) boleh Kontrol ESP32-01
-        assert!(otorisasi_aksi_perangkat(
-            "petani_budi",
-            &Role::Operator,
-            &Aksi::Kontrol,
-            "ESP32-01",
-            &kep
-        )
-        .is_ok());
+        assert!(
+            otorisasi_aksi_perangkat(
+                "petani_budi",
+                &Role::Operator,
+                &Aksi::Kontrol,
+                "ESP32-01",
+                &kep
+            )
+            .is_ok()
+        );
 
         // Andi (Operator tapi BUKAN pemilik ESP32-01) ditolak saat Kontrol ESP32-01
-        assert!(otorisasi_aksi_perangkat(
-            "petani_andi",
-            &Role::Operator,
-            &Aksi::Kontrol,
-            "ESP32-01",
-            &kep
-        )
-        .is_err());
+        assert!(
+            otorisasi_aksi_perangkat(
+                "petani_andi",
+                &Role::Operator,
+                &Aksi::Kontrol,
+                "ESP32-01",
+                &kep
+            )
+            .is_err()
+        );
 
         // Admin boleh Hapus walaupun pemiliknya petani_budi
-        assert!(otorisasi_aksi_perangkat(
-            "admin_utama",
-            &Role::Admin,
-            &Aksi::Hapus,
-            "ESP32-01",
-            &kep
-        )
-        .is_ok());
+        assert!(
+            otorisasi_aksi_perangkat("admin_utama", &Role::Admin, &Aksi::Hapus, "ESP32-01", &kep)
+                .is_ok()
+        );
     }
 }

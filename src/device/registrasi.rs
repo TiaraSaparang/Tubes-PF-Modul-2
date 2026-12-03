@@ -37,7 +37,10 @@ impl Registry {
             return Err("ID perangkat tidak boleh kosong".to_string());
         }
         if self.devices.contains_key(&device.id) {
-            return Err(format!("Perangkat dengan ID '{}' sudah terdaftar", device.id));
+            return Err(format!(
+                "Perangkat dengan ID '{}' sudah terdaftar",
+                device.id
+            ));
         }
         let next_devices = self
             .devices
