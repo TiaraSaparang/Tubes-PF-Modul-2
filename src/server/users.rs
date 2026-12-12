@@ -8,7 +8,7 @@ use super::{AddUserPayload, ApiResponse, AppState, DeleteUserPayload, UpdateUser
 use crate::pipeline::GatewaySnapshot;
 use crate::rbac::{Aksi, Role, validasi_akses};
 use crate::user::{
-    hapus_user_murni, sinkron_perangkat_user_murni, tambah_user_murni, ubah_role_murni,
+    hapus_user_murni, sinkron_perangkat_user_murni, tambah_user_dengan_email_murni, ubah_role_murni,
 };
 use axum::{
     extract::{Json, State},
@@ -52,9 +52,10 @@ pub(super) async fn add_user_handler(
     };
 
     let mut guard = state.snapshot.lock().unwrap();
-    match tambah_user_murni(
+    match tambah_user_dengan_email_murni(
         &guard.users,
         &payload.username,
+        payload.email.as_deref(),
         &payload.password,
         role.clone(),
     ) {

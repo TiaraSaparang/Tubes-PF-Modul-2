@@ -22,6 +22,15 @@ pub struct LoginPayload {
     pub password: String,
 }
 
+#[derive(Deserialize)]
+pub struct RegisterUserPayload {
+    pub username: String,
+    pub email: String,
+    pub password: String,
+    #[serde(default)]
+    pub role: Option<String>,
+}
+
 #[derive(Serialize, Deserialize, Debug)]
 pub struct LoginResponse {
     pub success: bool,
@@ -235,6 +244,8 @@ pub struct DeleteDevicePayload {
 #[derive(Deserialize)]
 pub struct AddUserPayload {
     pub username: String,
+    #[serde(default)]
+    pub email: Option<String>,
     pub password: String,
     pub role: String,
 }

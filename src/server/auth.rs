@@ -3,10 +3,10 @@
 // STATUS: AUTENTIKASI PENGGUNA (BEARER/BASIC), API KEY GATEWAY, & DEVICE TOKEN
 // ============================================================================
 
-use super::{ApiResponse, AppState, LoginPayload, LoginResponse};
+use super::{ApiResponse, AppState, LoginPayload, LoginResponse, RegisterUserPayload};
 use crate::pipeline::GatewaySnapshot;
 use crate::rbac::{parse_basic_auth, parse_bearer_token, verify_api_key};
-use crate::user::{User, verifikasi_login};
+use crate::user::{User, register_mandiri_murni, sinkron_perangkat_user_murni, verifikasi_login};
 use axum::{
     extract::{Json, Request, State},
     http::{StatusCode, header::HeaderMap},
@@ -237,6 +237,86 @@ pub(super) async fn login_handler(
                 user: None,
             }),
         ),
+    }
+}
+
+pub(super) async fn register_handler(
+    State(state): State<AppState>,
+    Json(payload): Json<RegisterUserPayload>,
+) -> impl IntoResponse {
+    let hasil = {
+        let mut guard = state.snapshot.lock().unwrap();
+        register_mandiri_murni(
+            &guard.users,
+            &payload.username,
+            &payload.email,
+            &payload.password,
+            payload.role.as_deref(),
+        )
+        .map(|added| {
+            let synced = sinkron_perangkat_user_murni(&added, &guard.kepemilikan);
+            let created = synced
+                .iter()
+                .find(|u| u.username.eq_ignore_ascii_case(payload.username.trim()))
+                .cloned();
+            *guard = GatewaySnapshot {
+                users: synced,
+                ..guard.clone()
+            };
+            created
+        })
+    };
+
+    match hasil {
+        Ok(Some(user)) => {
+            let mut counter = state.session_counter.lock().unwrap();
+            let token = format!("sess-{}-{}", *counter, user.username);
+            *counter += 1;
+
+            state
+                .sessions
+                .lock()
+                .unwrap()
+                .insert(token.clone(), user.username.clone());
+
+            (
+                StatusCode::CREATED,
+                Json(LoginResponse {
+                    success: true,
+                    message: format!(
+                        "Pendaftaran akun '{}' ({:?}) berhasil",
+                        user.username, user.role
+                    ),
+                    token: Some(token),
+                    user: Some(user),
+                }),
+            )
+        }
+        Ok(None) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(LoginResponse {
+                success: false,
+                message: "Gagal memuat akun yang baru didaftarkan".to_string(),
+                token: None,
+                user: None,
+            }),
+        ),
+        Err(err_msg) => {
+            let status = if err_msg.contains("Admin") {
+                StatusCode::FORBIDDEN
+            } else {
+                StatusCode::BAD_REQUEST
+            };
+            (
+                status,
+                Json(LoginResponse {
+                    success: false,
+                    message: err_msg,
+                    token: None,
+                    user: None,
+                }),
+            )
+        }
     }
 }
 

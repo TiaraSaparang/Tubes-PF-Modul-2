@@ -401,8 +401,10 @@
       return {
         authToken: saved.token,
         authUser: saved.user,
+        authMode: "login",
         loginUsername: "",
         loginPassword: "",
+        registerForm: { username: "", email: "", password: "", role: "Operator" },
         loginBusy: false,
         loginError: "",
         m2State: { network_online: true, devices: [], offline_buffer: [], users: [] },
@@ -413,17 +415,17 @@
         ownerDrafts: {},
         roleDrafts: {},
         regForm: {
-          device_id: "ESP32-GAMBUT-03",
-          nama: "Node Gambut Blok C",
-          tipe: "ESP32 + SIM7000E",
-          initial_interval_sec: 20,
-          owner_username: "petani_budi",
-          plot_id: "PLOT-KALTENG-03",
-          plot_name: "Petak Gambut Blok C",
-          plant: "cabai",
+          device_id: "esp32-gambut-02",
+          nama: "Node Sensor ESP32 Gambut Blok B",
+          tipe: "ESP32 + Wi-Fi HTTP",
+          initial_interval_sec: 15,
+          owner_username: "petani_siti",
+          plot_id: "PLOT-KALTENG-02",
+          plot_name: "Petak Lahan Gambut Blok B",
+          plant: "padi-gambut",
           area_ha: 1.4,
         },
-        newUserForm: { username: "", password: "", role: "Operator" },
+        newUserForm: { username: "", email: "", password: "", role: "Operator" },
         devices: [],
         overview: null,
         alerts: [],
@@ -770,6 +772,10 @@
       refresh: function () {
         this.loadAll();
       },
+      switchAuthMode: function (mode) {
+        this.authMode = mode;
+        this.loginError = "";
+      },
       login: async function () {
         if (this.loginBusy) return;
         this.loginBusy = true;
@@ -792,6 +798,35 @@
           await this.loadAll();
         } catch (err) {
           this.loginError = (err && err.message) || "Gagal terhubung ke server autentikasi.";
+        } finally {
+          this.loginBusy = false;
+        }
+      },
+      registerAccount: async function () {
+        if (this.loginBusy) return;
+        this.loginBusy = true;
+        this.loginError = "";
+        try {
+          const res = await postJson("/api/auth/register", {
+            username: this.registerForm.username,
+            email: this.registerForm.email,
+            password: this.registerForm.password,
+            role: this.registerForm.role,
+          });
+          if (!res.ok || !res.body || !res.body.success || !res.body.token || !res.body.user) {
+            this.loginError = (res.body && res.body.message) || "Pendaftaran gagal.";
+            return;
+          }
+          this.authToken = res.body.token;
+          this.authUser = res.body.user;
+          saveStoredSession(this.authToken, this.authUser);
+          this.registerForm = { username: "", email: "", password: "", role: "Operator" };
+          this.authMode = "login";
+          this.tab = "ringkasan";
+          this.m2Msg = "";
+          await this.loadAll();
+        } catch (err) {
+          this.loginError = (err && err.message) || "Gagal terhubung ke server registrasi.";
         } finally {
           this.loginBusy = false;
         }
@@ -890,11 +925,13 @@
       addUser: async function () {
         const ok = await this.runM2Action("/api/users/add", {
           username: this.newUserForm.username,
+          email: this.newUserForm.email || null,
           password: this.newUserForm.password,
           role: this.newUserForm.role,
         });
         if (ok) {
           this.newUserForm.username = "";
+          this.newUserForm.email = "";
           this.newUserForm.password = "";
         }
       },

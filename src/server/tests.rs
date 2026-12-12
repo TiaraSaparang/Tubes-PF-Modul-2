@@ -192,6 +192,7 @@ async fn test_backend_auth_overview_and_strict_role_isolation() {
         admin_hdr.clone(),
         Json(AddUserPayload {
             username: "petani_andi".to_string(),
+            email: Some("andi@desa.id".to_string()),
             password: "andi123".to_string(),
             role: "Operator".to_string(),
         }),
@@ -548,4 +549,63 @@ async fn test_esp32_v1_m2_snapshot_endpoint_and_timeout_null() {
     assert_eq!(latest.reading.device_id, "esp32-gambut-01");
     assert_eq!(latest.reading.quality, QualityFlag::Bad);
     assert!(latest.buzzer_alarm_active);
+}
+
+#[tokio::test]
+async fn test_self_register_handler_and_admin_role_rejection() {
+    use super::RegisterUserPayload;
+    use super::auth::register_handler;
+
+    let state = AppState::new_default();
+
+    // 1. Percobaan daftar mandiri sebagai Admin wajib ditolak 403 Forbidden
+    let deny_admin = register_handler(
+        State(state.clone()),
+        Json(RegisterUserPayload {
+            username: "penyusup_admin".to_string(),
+            email: "penyusup@jahat.id".to_string(),
+            password: "hack1234".to_string(),
+            role: Some("Admin".to_string()),
+        }),
+    )
+    .await
+    .into_response();
+    let (st_deny, resp_deny): (StatusCode, LoginResponse) = read_json(deny_admin).await;
+    assert_eq!(st_deny, StatusCode::FORBIDDEN);
+    assert!(!resp_deny.success);
+
+    // 2. Daftar mandiri sebagai Operator (Petani) berhasil 201 Created + langsung dapat sesi token
+    let ok_reg = register_handler(
+        State(state.clone()),
+        Json(RegisterUserPayload {
+            username: "petani_mandiri".to_string(),
+            email: "mandiri@desa.id".to_string(),
+            password: "aman1234".to_string(),
+            role: Some("Operator".to_string()),
+        }),
+    )
+    .await
+    .into_response();
+    let (st_ok, resp_ok): (StatusCode, LoginResponse) = read_json(ok_reg).await;
+    assert_eq!(st_ok, StatusCode::CREATED);
+    assert!(resp_ok.success);
+    let user = resp_ok.user.unwrap();
+    assert_eq!(user.id, "usr-petani-mandiri");
+    assert_eq!(user.email, "mandiri@desa.id");
+    assert!(user.perangkat.is_empty());
+
+    // 3. Petani baru melihat 0 perangkat dan ditolak (403) jika mencoba mengintip esp32-gambut-01 milik Budi
+    let mandiri_hdr = bearer_headers(&resp_ok.token.unwrap());
+    let devs_resp = list_devices_v1_handler(State(state.clone()), mandiri_hdr.clone()).await;
+    let (st_devs, devs): (StatusCode, Vec<DeviceMetaView>) = read_json(devs_resp).await;
+    assert_eq!(st_devs, StatusCode::OK);
+    assert!(devs.is_empty());
+
+    let peek_resp = device_latest_v1_handler(
+        State(state),
+        mandiri_hdr,
+        Path("esp32-gambut-01".to_string()),
+    )
+    .await;
+    assert_eq!(peek_resp.status(), StatusCode::FORBIDDEN);
 }

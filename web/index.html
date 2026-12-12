@@ -20,10 +20,19 @@
           </svg>
         </span>
         <h1>Smart Soil IoT</h1>
-        <p>Pemantauan Lahan Gambut &bull; Autentikasi RBAC Modul 2</p>
+        <p>Pemantauan Lahan Gambut &bull; Autentikasi &amp; RBAC Modul 2</p>
       </div>
 
-      <form class="m2-form" @submit.prevent="login">
+      <div class="auth-mode-switch" role="tablist" aria-label="Pilih Masuk atau Daftar Akun">
+        <button type="button" class="auth-mode-btn" :class="{ active: authMode === 'login' }" @click="switchAuthMode('login')">
+          Masuk
+        </button>
+        <button type="button" class="auth-mode-btn" :class="{ active: authMode === 'register' }" @click="switchAuthMode('register')">
+          Daftar Akun
+        </button>
+      </div>
+
+      <form v-if="authMode === 'login'" class="m2-form" @submit.prevent="login">
         <div class="m2-field">
           <label for="loginUsername">Username</label>
           <input id="loginUsername" v-model="loginUsername" type="text" placeholder="Masukkan username" autocomplete="username" required />
@@ -34,6 +43,32 @@
         </div>
         <button type="submit" class="m2-btn-primary" :disabled="loginBusy">
           {{ loginBusy ? 'Memverifikasi...' : 'Masuk' }}
+        </button>
+      </form>
+
+      <form v-else class="m2-form" @submit.prevent="registerAccount">
+        <div class="m2-field">
+          <label for="regUsername">Username</label>
+          <input id="regUsername" v-model="registerForm.username" type="text" placeholder="contoh: petani_rahmat" autocomplete="username" required />
+        </div>
+        <div class="m2-field">
+          <label for="regEmail">Email</label>
+          <input id="regEmail" v-model="registerForm.email" type="email" placeholder="contoh: rahmat@desa.id" autocomplete="email" required />
+        </div>
+        <div class="m2-field">
+          <label for="regPassword">Password (min. 4 karakter)</label>
+          <input id="regPassword" v-model="registerForm.password" type="password" placeholder="minimal 4 karakter" autocomplete="new-password" required />
+        </div>
+        <div class="m2-field">
+          <label for="regRole">Daftar Sebagai (Peran RBAC)</label>
+          <select id="regRole" v-model="registerForm.role">
+            <option value="Operator">Petani (Operator &mdash; Hanya Akses Perangkat Sendiri)</option>
+            <option value="Viewer">Peneliti / Pengamat (Viewer &mdash; Hanya Baca Data)</option>
+          </select>
+        </div>
+        <p class="auth-hint">Peran <b>Admin</b> tidak dapat didaftarkan mandiri. Akun Petani baru memiliki 0 perangkat sampai dipetakan oleh Admin.</p>
+        <button type="submit" class="m2-btn-primary" :disabled="loginBusy">
+          {{ loginBusy ? 'Mendaftarkan...' : 'Daftar & Masuk' }}
         </button>
       </form>
 
@@ -162,7 +197,7 @@
     </div>
 
     <!-- UI STATE: loading / error / empty -->
-    <div class="state-view" v-if="viewState !== 'ready'">
+    <div class="state-view" v-if="viewState !== 'ready' && tab !== 'perangkat_m2' && tab !== 'pengguna_m2'">
       <div v-if="viewState === 'loading'" class="skeleton-view" role="status" aria-live="polite" aria-busy="true">
         <span class="sr-only">Memuat data...</span>
         <div class="sk sk-title"></div>
@@ -541,7 +576,7 @@
     </section>
 
     <!-- TAB 6 (MODUL 2): KONTROL INTERVAL, TOKEN, PROVISIONING & OFFLINE BUFFER -->
-    <section v-if="authUser.role !== 'Viewer'" v-show="tab === 'perangkat_m2' && viewState === 'ready'" class="tab-panel">
+    <section v-if="authUser.role !== 'Viewer'" v-show="tab === 'perangkat_m2' && loaded" class="tab-panel">
       <div class="section-head">
         <div>
           <h1>Kontrol &amp; Perangkat (Modul 2)</h1>
@@ -554,6 +589,11 @@
 
       <div v-if="m2Msg" class="banner" :class="m2MsgType" role="status" style="margin-bottom:14px;">
         <span>{{ m2Msg }}</span>
+      </div>
+
+      <div v-if="!m2State.devices.length" class="card" style="margin-bottom:16px;">
+        <h2>Belum Ada Perangkat Terhubung ke Akun Ini</h2>
+        <p class="muted small">Isolasi RBAC aktif: akun <b>{{ authUser.username }}</b> ({{ authUser.role }}) hanya dapat melihat &amp; mengontrol perangkat miliknya sendiri. Hubungi <b>Admin</b> untuk memetakan perangkat ESP32 ke akun Anda.</p>
       </div>
 
       <div class="m2-grid">
@@ -633,7 +673,7 @@
     </section>
 
     <!-- TAB 7 (MODUL 2): MANAJEMEN PENGGUNA & PERAN RBAC (KHUSUS ADMIN) -->
-    <section v-if="authUser.role === 'Admin'" v-show="tab === 'pengguna_m2' && viewState === 'ready'" class="tab-panel">
+    <section v-if="authUser.role === 'Admin'" v-show="tab === 'pengguna_m2' && loaded" class="tab-panel">
       <div class="section-head">
         <div>
           <h1>Manajemen Pengguna &amp; Peran (RBAC)</h1>
@@ -651,11 +691,13 @@
           <div class="table-wrap">
             <table>
               <thead>
-                <tr><th>Username</th><th>Peran</th><th>Perangkat Dimiliki</th><th>Aksi</th></tr>
+                <tr><th>ID</th><th>Username</th><th>Email</th><th>Peran</th><th>Perangkat Dimiliki</th><th>Aksi</th></tr>
               </thead>
               <tbody>
                 <tr v-for="u in m2State.users" :key="u.username">
+                  <td><code>{{ u.id || '-' }}</code></td>
                   <td><b>{{ u.username }}</b></td>
+                  <td>{{ u.email || '-' }}</td>
                   <td><span class="tag info">{{ u.role }}</span></td>
                   <td>{{ (u.perangkat && u.perangkat.length) ? u.perangkat.join(', ') : '-' }}</td>
                   <td>
@@ -676,11 +718,15 @@
         </div>
 
         <div class="card">
-          <h2>Tambah Pengguna Baru</h2>
+          <h2>Tambah Pengguna Baru (Oleh Admin)</h2>
           <form class="m2-form" @submit.prevent="addUser">
             <div class="m2-field">
               <label>Username</label>
               <input v-model="newUserForm.username" placeholder="contoh: petani_andi" required />
+            </div>
+            <div class="m2-field">
+              <label>Email</label>
+              <input v-model="newUserForm.email" type="email" placeholder="contoh: andi@desa.id" />
             </div>
             <div class="m2-field">
               <label>Password (min. 4 karakter)</label>
