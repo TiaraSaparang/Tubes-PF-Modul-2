@@ -243,7 +243,7 @@ pub fn process_sensor_event_with_protocol_pure(
     )
 }
 
-/// Upload-on-Reconnect murni menggunakan Higher-Order Function `.fold()`.
+/// Upload-on-Reconnect murni(sinyal balik otomatis kirim) menggunakan Higher-Order Function `.fold()`.
 pub fn flush_offline_buffer_pure(
     snapshot: &GatewaySnapshot,
 ) -> (GatewaySnapshot, Vec<PipelineOutcome>) {

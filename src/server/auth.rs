@@ -23,7 +23,7 @@ pub(super) fn utc_now_iso8601() -> String {
     unix_secs_to_iso8601(secs)
 }
 
-fn unix_secs_to_iso8601(secs: u64) -> String {
+pub(crate) fn unix_secs_to_iso8601(secs: u64) -> String {
     let days = (secs / 86_400) as i64;
     let rem = secs % 86_400;
     let hour = rem / 3_600;
@@ -42,6 +42,41 @@ fn unix_secs_to_iso8601(secs: u64) -> String {
     let year = if m <= 2 { y + 1 } else { y };
 
     format!("{year:04}-{m:02}-{d:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
+
+/// Fungsi murni: Mengonversi string timestamp ISO-8601 UTC menjadi epoch detik.
+pub(crate) fn iso8601_to_unix_secs(iso: &str) -> Option<u64> {
+    let s = iso.trim();
+    if s.len() < 19 || !s.is_ascii() {
+        return None;
+    }
+    let year: i64 = s.get(0..4)?.parse().ok()?;
+    let month: u32 = s.get(5..7)?.parse().ok()?;
+    let day: u32 = s.get(8..10)?.parse().ok()?;
+    let hour: u64 = s.get(11..13)?.parse().ok()?;
+    let min: u64 = s.get(14..16)?.parse().ok()?;
+    let sec: u64 = s.get(17..19)?.parse().ok()?;
+    if !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || hour >= 24
+        || min >= 60
+        || sec >= 60
+    {
+        return None;
+    }
+
+    let y = year - i64::from(month <= 2);
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = (y - era * 400) as u64;
+    let m = month as u64;
+    let d = day as u64;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + (doe as i64) - 719_468;
+    if days < 0 {
+        return None;
+    }
+    Some((days as u64) * 86_400 + hour * 3_600 + min * 60 + sec)
 }
 
 /// Autentikasi pengguna dari header `Authorization` (Bearer session atau Basic Auth).

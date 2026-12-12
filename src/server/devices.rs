@@ -1,5 +1,5 @@
 // ============================================================================
-// FILE: src/server/devices.rs
+// Device::provision & buat_token_perangkat_murni (mencetak "KTP" unik devtok-... untuk tiap alat), plus verifikasi_token untuk ngecek keaslian alat.
 // STATUS: HANDLER KONTROL INTERVAL, PROVISIONING, PEMILIK, & HAPUS PERANGKAT
 // ============================================================================
 

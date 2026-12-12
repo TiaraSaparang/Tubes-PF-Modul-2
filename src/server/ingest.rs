@@ -7,7 +7,8 @@ use super::auth::{utc_now_iso8601, verify_device_token_header};
 use super::{
     ApiResponse, AppState, M1SnapshotIngestPayload, MqttPublishPayload, NetworkModePayload,
 };
-use crate::contracts::RawReading;
+use crate::contracts::{M1Snapshot, RawReading};
+use crate::device::Registry;
 use crate::pipeline::{
     GatewaySnapshot, PipelineOutcome, flush_offline_buffer_pure,
     process_sensor_event_with_protocol_pure,
@@ -182,6 +183,81 @@ pub(super) async fn network_mode_handler(
             }),
         )
     }
+}
+
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn resolve_registered_device_id(registry: &Registry, requested: &str) -> String {
+    let trimmed = requested.trim();
+    if registry.cari(trimmed).is_some() {
+        return trimmed.to_string();
+    }
+    registry
+        .daftar_semua()
+        .into_iter()
+        .find(|d| d.id.eq_ignore_ascii_case(trimmed))
+        .map(|d| d.id)
+        .unwrap_or_else(|| trimmed.to_string())
+}
+
+/// Endpoint khusus ESP32 Firmware Modul 1 (`POST /api/v1/m2/snapshot`).
+/// Header: `X-Device-Id: esp32-gambut-01` (tanpa RTC: `event_id` dan `ts` dibuat oleh server).
+pub(super) async fn esp32_m1_snapshot_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(snapshot): Json<M1Snapshot>,
+) -> Response {
+    if snapshot.msg_type != "snapshot" {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(ApiResponse {
+                success: false,
+                message: format!("Tipe pesan M1 '{}' bukan 'snapshot'", snapshot.msg_type),
+            }),
+        )
+            .into_response();
+    }
+
+    let raw_device_id = match headers
+        .get("x-device-id")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(id) => id.to_string(),
+        None => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(ApiResponse {
+                    success: false,
+                    message: "Header X-Device-Id wajib diisi".to_string(),
+                }),
+            )
+                .into_response();
+        }
+    };
+
+    let now_secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let ts = utc_now_iso8601();
+
+    let seq = {
+        let mut c = state.session_counter.lock().unwrap();
+        let current = *c;
+        *c += 1;
+        current
+    };
+
+    let mut guard = state.snapshot.lock().unwrap();
+    let device_id = resolve_registered_device_id(&guard.registry, &raw_device_id);
+    let event_id = format!("esp32-{device_id}-c{}-{now_secs}-{seq}", snapshot.cycle);
+    let raw = snapshot.into_raw_reading(&event_id, &device_id, &ts, now_secs);
+
+    let (next_snapshot, outcome) = process_sensor_event_with_protocol_pure(&guard, raw, "M1-HTTP");
+    *guard = next_snapshot;
+    map_pipeline_outcome_response(outcome)
 }
 
 pub(super) async fn get_m3_readings_handler(State(state): State<AppState>) -> impl IntoResponse {

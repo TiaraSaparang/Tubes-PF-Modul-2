@@ -84,6 +84,7 @@ fn build_overview_pure(
 
             let moist_vals: Vec<f32> = usable.iter().map(|r| r.moisture_pct).collect();
             let temp_vals: Vec<f32> = usable.iter().map(|r| r.temperature_c).collect();
+            let npk_vals: Vec<f32> = usable.iter().map(|r| r.npk_pct).collect();
             let ph_vals: Vec<f32> = usable.iter().map(|r| r.ph).collect();
             let ec_vals: Vec<f32> = usable.iter().map(|r| r.ec_ms_cm).collect();
 
@@ -125,6 +126,7 @@ fn build_overview_pure(
                 series: ParamSeriesView {
                     moisture: build_series_slots(&moist_vals, slots),
                     temperature: build_series_slots(&temp_vals, slots),
+                    npk: build_series_slots(&npk_vals, slots),
                     ph: build_series_slots(&ph_vals, slots),
                     ec: build_series_slots(&ec_vals, slots),
                 },
@@ -145,6 +147,28 @@ fn build_overview_pure(
         })
         .collect();
 
+    let alerts = build_alerts_from_records(&visible_records, &plots);
+
+    OverviewResponse {
+        hours,
+        slots,
+        generated_at,
+        plots,
+        alerts,
+    }
+}
+
+/// Fungsi murni: Membangun daftar peringatan RBAC-terisolasi beserta metadata provenance
+/// agar sesuai dengan kontrak UI Modul 3 (`a.provenance.inputs`, `generated_at`).
+pub(super) fn build_alerts_for_user_pure(snap: &GatewaySnapshot, user: &User) -> Vec<AlertView> {
+    let ov = build_overview_pure(snap, user, 24, 24, utc_now_iso8601());
+    ov.alerts
+}
+
+fn build_alerts_from_records(
+    visible_records: &[&M3IngestEnvelope],
+    plots: &[PlotOverviewView],
+) -> Vec<AlertView> {
     let mut alerts: Vec<AlertView> = visible_records
         .iter()
         .rev()
@@ -167,6 +191,8 @@ fn build_overview_pure(
                         source: "m2.edge_gateway".to_string(),
                         version: "0.2.0".to_string(),
                         method: "pure_edge_anomaly_rules".to_string(),
+                        inputs: vec![env.reading.device_id.clone(), env.plot_meta.plot_id.clone()],
+                        generated_at: env.reading.ts.clone(),
                     },
                 })
             } else if env.reading.quality == QualityFlag::Suspect || !env.anomalies.is_empty() {
@@ -187,6 +213,8 @@ fn build_overview_pure(
                         source: "m2.edge_gateway".to_string(),
                         version: "0.2.0".to_string(),
                         method: "pure_edge_anomaly_rules".to_string(),
+                        inputs: vec![env.reading.device_id.clone(), env.plot_meta.plot_id.clone()],
+                        generated_at: env.reading.ts.clone(),
                     },
                 })
             } else {
@@ -195,7 +223,7 @@ fn build_overview_pure(
         })
         .collect();
 
-    for p in &plots {
+    for p in plots {
         if let Some(last) = &p.latest {
             alerts.push(AlertView {
                 plot_id: p.plot.plot_id.clone(),
@@ -209,18 +237,14 @@ fn build_overview_pure(
                     source: "m2.gateway".to_string(),
                     version: "0.2.0".to_string(),
                     method: "device_identification".to_string(),
+                    inputs: vec![last.device_id.clone(), p.plot.plot_id.clone()],
+                    generated_at: last.ts.clone(),
                 },
             });
         }
     }
 
-    OverviewResponse {
-        hours,
-        slots,
-        generated_at,
-        plots,
-        alerts,
-    }
+    alerts
 }
 
 pub(super) async fn dashboard_handler() -> Html<&'static str> {

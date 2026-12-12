@@ -3,7 +3,9 @@
 // STATUS: REQUEST / RESPONSE DTOs UNTUK ENDPOINT AXUM
 // ============================================================================
 
-use crate::contracts::{M1Snapshot, M3IngestEnvelope, PlotMeta, RawReading, SoilReading};
+use crate::contracts::{
+    M1Snapshot, M3IngestEnvelope, Parameter, PlotMeta, RawReading, SoilReading,
+};
 use crate::retry::BufferedItem;
 use crate::user::User;
 use serde::{Deserialize, Serialize};
@@ -60,6 +62,7 @@ pub struct OverviewQuery {
 pub struct ParamSeriesView {
     pub moisture: Vec<Option<f32>>,
     pub temperature: Vec<Option<f32>>,
+    pub npk: Vec<Option<f32>>,
     pub ph: Vec<Option<f32>>,
     pub ec: Vec<Option<f32>>,
 }
@@ -88,6 +91,8 @@ pub struct ProvenanceView {
     pub source: String,
     pub version: String,
     pub method: String,
+    pub inputs: Vec<String>,
+    pub generated_at: String,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -106,6 +111,78 @@ pub struct OverviewResponse {
     pub generated_at: String,
     pub plots: Vec<PlotOverviewView>,
     pub alerts: Vec<AlertView>,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct DeviceMetaView {
+    pub device_id: String,
+    pub external_id: Option<String>,
+    pub name: String,
+    pub region: Option<String>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+    pub plot_id: Option<String>,
+    pub plant: Option<String>,
+    pub sampling_interval_sec: u64,
+    pub owner: Option<String>,
+    pub device_token: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct DeviceHealthView {
+    pub device_id: String,
+    pub plot_id: Option<String>,
+    pub status: String,
+    pub last_seen: Option<String>,
+    pub sample_count: usize,
+    pub unusable_ratio: f32,
+    pub suspect_ratio: f32,
+    pub gap_count: usize,
+    pub score: f32,
+}
+
+#[derive(Deserialize)]
+pub struct SeriesQuery {
+    pub param: Parameter,
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub interval_secs: Option<i64>,
+}
+
+#[derive(Deserialize)]
+pub struct AlertsQuery {
+    pub from: Option<String>,
+    pub dedupe_secs: Option<i64>,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct BucketView {
+    pub start: String,
+    pub count: usize,
+    pub min: f32,
+    pub max: f32,
+    pub mean: f32,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct ChangeView {
+    pub first: f32,
+    pub last: f32,
+    pub delta: f32,
+    pub percent: Option<f32>,
+    pub direction: String,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct DeviceSeriesView {
+    pub device_id: String,
+    pub plot_id: Option<String>,
+    pub parameter: Parameter,
+    pub from: String,
+    pub to: String,
+    pub interval_secs: i64,
+    pub buckets: Vec<BucketView>,
+    pub change: Option<ChangeView>,
 }
 
 #[derive(Deserialize)]
