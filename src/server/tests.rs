@@ -609,3 +609,109 @@ async fn test_self_register_handler_and_admin_role_rejection() {
     .await;
     assert_eq!(peek_resp.status(), StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn test_m1_to_m2_to_m3_external_forwarder_and_offline_flush() {
+    use super::ApiResponse;
+    use super::ingest::esp32_m1_snapshot_handler;
+    use crate::m3_forwarder::{M3Forwarder, M3WireSoilReading};
+    use axum::Router;
+    use axum::routing::{get, post};
+    use serde_json::json;
+    use std::sync::{Arc, Mutex};
+
+    let received_m3: Arc<Mutex<Vec<M3WireSoilReading>>> = Arc::new(Mutex::new(Vec::new()));
+    let store_single = received_m3.clone();
+    let store_batch = received_m3.clone();
+
+    let dev_uuid = "11111111-1111-4111-8111-111111111111";
+    let plot_uuid = "22222222-2222-4222-8222-222222222222";
+
+    let mock_m3 = Router::new()
+        .route(
+            "/api/v1/devices",
+            get(move || async move {
+                Json(json!([{
+                    "device_id": dev_uuid,
+                    "external_id": "ESP32-GAMBUT-01",
+                    "name": "Node Sensor Gambut Blok A",
+                    "region": "Kalimantan",
+                    "plot_id": plot_uuid,
+                    "plant": "nanas"
+                }]))
+            }),
+        )
+        .route(
+            "/api/v1/readings",
+            post(move |Json(r): Json<M3WireSoilReading>| {
+                let s = store_single.clone();
+                async move {
+                    s.lock().unwrap().push(r);
+                    (StatusCode::ACCEPTED, Json(json!({ "inserted": true })))
+                }
+            }),
+        )
+        .route(
+            "/api/v1/readings/batch",
+            post(move |Json(rs): Json<Vec<M3WireSoilReading>>| {
+                let s = store_batch.clone();
+                async move {
+                    let n = rs.len();
+                    s.lock().unwrap().extend(rs);
+                    (StatusCode::OK, Json(json!({ "inserted": n })))
+                }
+            }),
+        );
+
+    let m3_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let m3_addr = m3_listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let _ = axum::serve(m3_listener, mock_m3).await;
+    });
+
+    let mut offline_fwd = M3Forwarder::from_base_url("http://127.0.0.1:9", None).unwrap();
+    offline_fwd.max_attempts = 1;
+    offline_fwd.timeout_ms = 200;
+
+    let mut state = AppState::new_default();
+    state.m3_forwarder = Some(offline_fwd);
+
+    let mut headers = HeaderMap::new();
+    headers.insert("x-device-id", "esp32-gambut-01".parse().unwrap());
+    let snap1_json = r#"{"type":"snapshot","cycle":1,"soil_moisture":{"status":"ok","raw":1410,"pct":65.0},"temperature":{"status":"ok","c":27.25},"npk":{"status":"ok","category_code":2,"category":"ideal","npk_pct":50.0},"ph":{"status":"ok","raw_12bit":1500,"adc_10bit":375,"value":4.0},"tds_ec":{"status":"ok","raw_12bit":900,"voltage":0.832,"ec_ms_cm":0.512,"tds_ppm":256.0,"temp_compensated":true}}"#;
+    let resp_off = esp32_m1_snapshot_handler(
+        State(state.clone()),
+        headers.clone(),
+        Json(serde_json::from_str(snap1_json).unwrap()),
+    )
+    .await;
+    let (st_off, _): (StatusCode, ApiResponse) = read_json(resp_off).await;
+    assert_eq!(st_off, StatusCode::ACCEPTED);
+    assert_eq!(state.snapshot.lock().unwrap().offline_buffer.len(), 1);
+
+    {
+        let mut g = state.snapshot.lock().unwrap();
+        g.last_sampling_time.clear();
+    }
+    state.m3_forwarder =
+        Some(M3Forwarder::from_base_url(&format!("http://{m3_addr}"), None).unwrap());
+
+    let snap2_json = r#"{"type":"snapshot","cycle":2,"soil_moisture":{"status":"ok","raw":2700,"pct":8.5},"temperature":{"status":"ok","c":28.10},"npk":{"status":"timeout","category_code":null,"category":null,"npk_pct":null},"ph":{"status":"ok","raw_12bit":1600,"adc_10bit":400,"value":3.4},"tds_ec":{"status":"ok","raw_12bit":1900,"voltage":1.630,"ec_ms_cm":2.450,"tds_ppm":1225.0,"temp_compensated":true}}"#;
+    let resp_on = esp32_m1_snapshot_handler(
+        State(state.clone()),
+        headers,
+        Json(serde_json::from_str(snap2_json).unwrap()),
+    )
+    .await;
+    let (st_on, _): (StatusCode, ApiResponse) = read_json(resp_on).await;
+    assert_eq!(st_on, StatusCode::OK);
+    assert!(state.snapshot.lock().unwrap().offline_buffer.is_empty());
+
+    let m3_records = received_m3.lock().unwrap();
+    assert_eq!(m3_records.len(), 2);
+    assert!(
+        m3_records
+            .iter()
+            .all(|r| r.device_id == dev_uuid && r.plot_id == plot_uuid)
+    );
+}

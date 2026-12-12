@@ -39,6 +39,7 @@
 pub mod anomaly;
 pub mod contracts;
 pub mod device;
+pub mod m3_forwarder;
 pub mod pipeline;
 pub mod rbac;
 pub mod retry;

@@ -7,13 +7,13 @@ use super::auth::{utc_now_iso8601, verify_device_token_header};
 use super::{
     ApiResponse, AppState, M1SnapshotIngestPayload, MqttPublishPayload, NetworkModePayload,
 };
-use crate::contracts::{M1Snapshot, RawReading};
+use crate::contracts::{M1Snapshot, M3IngestEnvelope, RawReading};
 use crate::device::Registry;
 use crate::pipeline::{
     GatewaySnapshot, PipelineOutcome, flush_offline_buffer_pure,
     process_sensor_event_with_protocol_pure,
 };
-use crate::retry::parse_mqtt_topic;
+use crate::retry::{enqueue_after_retry_exhausted, parse_mqtt_topic};
 use axum::{
     extract::{Json, State},
     http::{StatusCode, header::HeaderMap},
@@ -250,14 +250,103 @@ pub(super) async fn esp32_m1_snapshot_handler(
         current
     };
 
-    let mut guard = state.snapshot.lock().unwrap();
-    let device_id = resolve_registered_device_id(&guard.registry, &raw_device_id);
-    let event_id = format!("esp32-{device_id}-c{}-{now_secs}-{seq}", snapshot.cycle);
-    let raw = snapshot.into_raw_reading(&event_id, &device_id, &ts, now_secs);
+    let (raw_for_buffer, outcome) = {
+        let mut guard = state.snapshot.lock().unwrap();
+        let device_id = resolve_registered_device_id(&guard.registry, &raw_device_id);
+        let event_id = format!("esp32-{device_id}-c{}-{now_secs}-{seq}", snapshot.cycle);
+        let raw = snapshot.into_raw_reading(&event_id, &device_id, &ts, now_secs);
 
-    let (next_snapshot, outcome) = process_sensor_event_with_protocol_pure(&guard, raw, "M1-HTTP");
-    *guard = next_snapshot;
+        let (next_snapshot, outcome) =
+            process_sensor_event_with_protocol_pure(&guard, raw.clone(), "M1-HTTP");
+        *guard = next_snapshot;
+        (raw, outcome)
+    };
+
+    if let Some(forwarder) = &state.m3_forwarder
+        && let PipelineOutcome::ForwardedToM3 { envelope, message } = &outcome
+    {
+        return match forwarder.forward_envelope_with_retry(envelope).await {
+            Ok(_) => {
+                let pending = drain_offline_buffer_for_m3(&state);
+                if !pending.is_empty() {
+                    let _ = forwarder.forward_batch(&pending).await;
+                }
+                (
+                    StatusCode::OK,
+                    Json(ApiResponse {
+                        success: true,
+                        message: format!(
+                            "{message} -> Tersimpan ke Modul 3 ({})",
+                            forwarder.base_url_string()
+                        ),
+                    }),
+                )
+                    .into_response()
+            }
+            Err(m3_err) => {
+                let buf_len = {
+                    let mut guard = state.snapshot.lock().unwrap();
+                    let next_buf = enqueue_after_retry_exhausted(
+                        &guard.offline_buffer,
+                        raw_for_buffer,
+                        "M2->M3-HTTP",
+                        forwarder.max_attempts,
+                        forwarder.base_backoff_ms,
+                    );
+                    let count = next_buf.len();
+                    guard.offline_buffer = next_buf;
+                    count
+                };
+                (
+                    StatusCode::ACCEPTED,
+                    Json(ApiResponse {
+                        success: true,
+                        message: format!(
+                            "{m3_err} -> Data diamankan di Offline Buffer M2 (antrean: {buf_len})"
+                        ),
+                    }),
+                )
+                    .into_response()
+            }
+        };
+    }
+
     map_pipeline_outcome_response(outcome)
+}
+
+fn drain_offline_buffer_for_m3(state: &AppState) -> Vec<M3IngestEnvelope> {
+    let mut guard = state.snapshot.lock().unwrap();
+    if guard.offline_buffer.is_empty() {
+        return Vec::new();
+    }
+    let buffered_items = guard.offline_buffer.clone();
+    let (flushed_snap, outcomes) = flush_offline_buffer_pure(&guard);
+    *guard = flushed_snap;
+
+    let from_outcomes: Vec<M3IngestEnvelope> = outcomes
+        .into_iter()
+        .filter_map(|o| match o {
+            PipelineOutcome::ForwardedToM3 { envelope, .. } => Some(envelope),
+            _ => None,
+        })
+        .collect();
+
+    if !from_outcomes.is_empty() {
+        return from_outcomes;
+    }
+
+    buffered_items
+        .into_iter()
+        .filter_map(|item| {
+            guard
+                .m3_sink_records
+                .iter()
+                .find(|env| {
+                    env.reading.device_id == item.raw.device_id && env.reading.ts == item.raw.ts
+                })
+                .cloned()
+        })
+        .collect()
 }
 
 pub(super) async fn get_m3_readings_handler(State(state): State<AppState>) -> impl IntoResponse {

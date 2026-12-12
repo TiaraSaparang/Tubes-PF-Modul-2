@@ -25,6 +25,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use crate::m3_forwarder::M3Forwarder;
 use crate::pipeline::GatewaySnapshot;
 
 #[derive(Clone)]
@@ -33,6 +34,7 @@ pub struct AppState {
     pub snapshot: Arc<Mutex<GatewaySnapshot>>,
     pub sessions: Arc<Mutex<HashMap<String, String>>>,
     pub session_counter: Arc<Mutex<u64>>,
+    pub m3_forwarder: Option<M3Forwarder>,
 }
 
 impl AppState {
@@ -42,6 +44,7 @@ impl AppState {
             snapshot: Arc::new(Mutex::new(GatewaySnapshot::initial_seed())),
             sessions: Arc::new(Mutex::new(HashMap::new())),
             session_counter: Arc::new(Mutex::new(1)),
+            m3_forwarder: M3Forwarder::from_explicit_env(),
         }
     }
 }
@@ -113,25 +116,35 @@ pub fn build_app(state: AppState) -> Router {
 
 pub async fn run() {
     let state = AppState::new_default();
-    let app_3000 = build_app(state.clone());
+    let web_port: u16 = std::env::var("PF_WEB_PORT")
+        .ok()
+        .and_then(|s| s.parse::<u16>().ok())
+        .unwrap_or(3000);
+    let m3_note = state
+        .m3_forwarder
+        .as_ref()
+        .map(|f| f.base_url_string())
+        .unwrap_or_else(|| "internal (PF built-in)".to_string());
+
+    let app_web = build_app(state.clone());
     let app_8080 = build_app(state);
 
-    let listener_3000 = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
+    let listener_web = tokio::net::TcpListener::bind(format!("0.0.0.0:{web_port}"))
+        .await
+        .unwrap();
     let listener_8080 = tokio::net::TcpListener::bind("0.0.0.0:8080").await.unwrap();
 
     println!("==========================================================");
     println!("Smart Soil IoT - Modul 2 (Selaras M1 + M3)");
-    println!("Web Dashboard     : http://localhost:3000");
+    println!("Web Dashboard     : http://localhost:{web_port}");
     println!("ESP32 M1 Endpoint : POST http://0.0.0.0:8080/api/v1/m2/snapshot");
-    println!("Login Auth API    : POST http://localhost:3000/api/auth/login");
-    println!("Overview RBAC API : GET  http://localhost:3000/api/v1/overview");
-    println!("HTTP Telemetry    : POST http://localhost:3000/api/sensor/data");
-    println!("M1 Snapshot API   : POST http://localhost:3000/api/sensor/m1-snapshot");
-    println!("MQTT Telemetry    : POST http://localhost:3000/api/mqtt/publish");
-    println!("Module 3 Sink API : GET  http://localhost:3000/api/m3/readings");
+    println!("Target Modul 3    : {m3_note}");
+    println!("Login Auth API    : POST http://localhost:{web_port}/api/auth/login");
+    println!("Register RBAC API : POST http://localhost:{web_port}/api/auth/register");
+    println!("Overview RBAC API : GET  http://localhost:{web_port}/api/v1/overview");
     println!("==========================================================");
 
-    let srv_3000 = axum::serve(listener_3000, app_3000);
+    let srv_web = axum::serve(listener_web, app_web);
     let srv_8080 = axum::serve(listener_8080, app_8080);
-    let _ = tokio::join!(srv_3000, srv_8080);
+    let _ = tokio::join!(srv_web, srv_8080);
 }
