@@ -103,6 +103,10 @@ pub fn build_app(state: AppState) -> Router {
         .route("/script.js", get(overview::script_js_handler))
         .route("/api/auth/login", post(auth::login_handler))
         .route("/api/auth/register", post(auth::register_handler))
+        .route(
+            "/api/auth/forgot-password",
+            post(auth::forgot_password_handler),
+        )
         .route("/api/auth/logout", post(auth::logout_handler))
         .route(
             "/api/v1/m2/snapshot",

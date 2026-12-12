@@ -9,7 +9,7 @@
 </head>
 <body>
 <div id="app" v-cloak>
-  <!-- ==================== GERBANG LOGIN (AUTENTIKASI BACKEND MODUL 2) ==================== -->
+  <!-- ==================== GERBANG MASUK & DAFTAR AKUN ==================== -->
   <div v-if="!authUser" class="login-shell">
     <div class="login-card">
       <div class="login-head">
@@ -20,10 +20,10 @@
           </svg>
         </span>
         <h1>Smart Soil IoT</h1>
-        <p>Pemantauan Lahan Gambut &bull; Autentikasi &amp; RBAC Modul 2</p>
+        <p>Pemantauan Lahan Gambut</p>
       </div>
 
-      <div class="auth-mode-switch" role="tablist" aria-label="Pilih Masuk atau Daftar Akun">
+      <div v-if="authMode !== 'forgot'" class="auth-mode-switch" role="tablist" aria-label="Pilih Masuk atau Daftar Akun">
         <button type="button" class="auth-mode-btn" :class="{ active: authMode === 'login' }" @click="switchAuthMode('login')">
           Masuk
         </button>
@@ -38,40 +38,70 @@
           <input id="loginUsername" v-model="loginUsername" type="text" placeholder="Masukkan username" autocomplete="username" required />
         </div>
         <div class="m2-field">
-          <label for="loginPassword">Password</label>
+          <div class="m2-label-row">
+            <label for="loginPassword">Password</label>
+            <button type="button" class="m2-link-btn" @click="switchAuthMode('forgot')">Lupa password?</button>
+          </div>
           <input id="loginPassword" v-model="loginPassword" type="password" placeholder="Masukkan password" autocomplete="current-password" required />
         </div>
         <button type="submit" class="m2-btn-primary" :disabled="loginBusy">
-          {{ loginBusy ? 'Memverifikasi...' : 'Masuk' }}
+          {{ loginBusy ? 'Memeriksa...' : 'Masuk' }}
         </button>
       </form>
 
-      <form v-else class="m2-form" @submit.prevent="registerAccount">
+      <form v-else-if="authMode === 'register'" class="m2-form" @submit.prevent="registerAccount">
         <div class="m2-field">
           <label for="regUsername">Username</label>
-          <input id="regUsername" v-model="registerForm.username" type="text" placeholder="contoh: petani_rahmat" autocomplete="username" required />
+          <input id="regUsername" v-model="registerForm.username" type="text" placeholder="Contoh: Rahmat" autocomplete="username" required />
         </div>
         <div class="m2-field">
           <label for="regEmail">Email</label>
-          <input id="regEmail" v-model="registerForm.email" type="email" placeholder="contoh: rahmat@desa.id" autocomplete="email" required />
+          <input id="regEmail" v-model="registerForm.email" type="email" placeholder="Contoh: rahmat@email.com" autocomplete="email" required />
         </div>
         <div class="m2-field">
-          <label for="regPassword">Password (min. 4 karakter)</label>
-          <input id="regPassword" v-model="registerForm.password" type="password" placeholder="minimal 4 karakter" autocomplete="new-password" required />
+          <label for="regPassword">Password</label>
+          <input id="regPassword" v-model="registerForm.password" type="password" placeholder="Minimal 8 karakter, huruf besar &amp; angka" autocomplete="new-password" required />
+          <small class="m2-field-hint">Minimal 8 karakter, wajib ada huruf besar dan angka.</small>
         </div>
         <div class="m2-field">
-          <label for="regRole">Daftar Sebagai (Peran RBAC)</label>
+          <label for="regRole">Peran</label>
           <select id="regRole" v-model="registerForm.role">
-            <option value="Operator">Petani (Operator &mdash; Hanya Akses Perangkat Sendiri)</option>
-            <option value="Viewer">Peneliti / Pengamat (Viewer &mdash; Hanya Baca Data)</option>
+            <option value="Operator">Petani</option>
+            <option value="Viewer">Peneliti</option>
           </select>
         </div>
-        <p class="auth-hint">Peran <b>Admin</b> tidak dapat didaftarkan mandiri. Akun Petani baru memiliki 0 perangkat sampai dipetakan oleh Admin.</p>
         <button type="submit" class="m2-btn-primary" :disabled="loginBusy">
-          {{ loginBusy ? 'Mendaftarkan...' : 'Daftar & Masuk' }}
+          {{ loginBusy ? 'Mendaftarkan...' : 'Daftar &amp; Masuk' }}
         </button>
       </form>
 
+      <form v-else class="m2-form" @submit.prevent="resetPassword">
+        <div class="m2-forgot-head">
+          <h2>Atur Ulang Password</h2>
+          <p>Masukkan username dan email yang terdaftar untuk membuat password baru.</p>
+        </div>
+        <div class="m2-field">
+          <label for="forgotUsername">Username</label>
+          <input id="forgotUsername" v-model="forgotForm.username" type="text" placeholder="Masukkan username terdaftar" autocomplete="username" required />
+        </div>
+        <div class="m2-field">
+          <label for="forgotEmail">Email Terdaftar</label>
+          <input id="forgotEmail" v-model="forgotForm.email" type="email" placeholder="Masukkan email terdaftar" autocomplete="email" required />
+        </div>
+        <div class="m2-field">
+          <label for="forgotNewPassword">Password Baru</label>
+          <input id="forgotNewPassword" v-model="forgotForm.new_password" type="password" placeholder="Minimal 8 karakter, huruf besar &amp; angka" autocomplete="new-password" required />
+          <small class="m2-field-hint">Minimal 8 karakter, wajib ada huruf besar dan angka.</small>
+        </div>
+        <button type="submit" class="m2-btn-primary" :disabled="loginBusy">
+          {{ loginBusy ? 'Menyimpan...' : 'Simpan Password Baru' }}
+        </button>
+        <button type="button" class="m2-btn-secondary m2-btn-full" @click="switchAuthMode('login')">
+          Kembali ke Halaman Masuk
+        </button>
+      </form>
+
+      <div v-if="loginSuccess" class="banner ok" style="margin-top:14px;" role="status">{{ loginSuccess }}</div>
       <div v-if="loginError" class="banner error" style="margin-top:14px;" role="alert">{{ loginError }}</div>
 
       <div class="login-theme-row">
@@ -117,7 +147,7 @@
     <div class="sidebar-user">
       <div class="sidebar-user-meta">
         <strong>{{ authUser.username }}</strong>
-        <span>Peran: {{ authUser.role }}</span>
+        <span>Peran: {{ roleLabel(authUser.role) }}</span>
       </div>
       <button type="button" class="btn-logout" @click="logout">Keluar</button>
     </div>
@@ -221,8 +251,8 @@
         <span class="state-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M9 9l6 3M15 9l-6 3"/></svg>
         </span>
-        <h2>Belum ada perangkat terdaftar</h2>
-        <p>Jalankan demo_server atau kirim data lewat API M2 agar device dan pembacaan tanah muncul di dashboard.</p>
+        <h2>Belum ada alat yang terhubung</h2>
+        <p>Akun ini belum memiliki alat sensor yang terdaftar. Admin dapat menambahkan alat melalui menu Kontrol &amp; Perangkat.</p>
         <button type="button" class="btn-retry" @click="refresh">Muat ulang</button>
       </div>
     </div>
@@ -575,15 +605,15 @@
       </div>
     </section>
 
-    <!-- TAB 6 (MODUL 2): KONTROL INTERVAL, TOKEN, PROVISIONING & OFFLINE BUFFER -->
+    <!-- TAB 6: KONTROL & PERANGKAT -->
     <section v-if="authUser.role !== 'Viewer'" v-show="tab === 'perangkat_m2' && loaded" class="tab-panel">
       <div class="section-head">
         <div>
-          <h1>Kontrol &amp; Perangkat (Modul 2)</h1>
-          <p class="muted">Atur interval sampling (hemat baterai &amp; tolak HTTP 429), cek token perangkat, dan pantau antrean offline buffer.</p>
+          <h1>Kontrol &amp; Perangkat</h1>
+          <p class="muted">Kelola daftar alat sensor dan atur jeda pengiriman datanya.</p>
         </div>
         <span class="conn-badge" :class="m2State.network_online ? 'ok' : 'bad'">
-          <i></i>Gateway {{ m2State.network_online ? 'Online' : 'Offline' }}
+          <i></i>Koneksi {{ m2State.network_online ? 'Aktif' : 'Terputus' }}
         </span>
       </div>
 
@@ -592,72 +622,81 @@
       </div>
 
       <div v-if="!m2State.devices.length" class="card" style="margin-bottom:16px;">
-        <h2>Belum Ada Perangkat Terhubung ke Akun Ini</h2>
-        <p class="muted small">Isolasi RBAC aktif: akun <b>{{ authUser.username }}</b> ({{ authUser.role }}) hanya dapat melihat &amp; mengontrol perangkat miliknya sendiri. Hubungi <b>Admin</b> untuk memetakan perangkat ESP32 ke akun Anda.</p>
+        <h2>Belum Ada Alat pada Akun Ini</h2>
+        <p class="muted small">Akun <b>{{ authUser.username }}</b> belum memiliki alat sensor yang terhubung. Silakan hubungi Admin untuk menambahkan alat ke akun Anda.</p>
       </div>
 
       <div class="m2-grid">
-        <article class="card" v-for="dev in m2State.devices" :key="dev.id">
+        <article class="card m2-device-card" v-for="dev in m2State.devices" :key="dev.id">
           <div class="card-head">
             <div>
               <h3>{{ dev.nama }}</h3>
-              <p class="muted small">ID: <code>{{ dev.id }}</code> &middot; Pemilik: <b>{{ dev.owner || '-' }}</b></p>
+              <p class="muted small">Kode Alat: <code>{{ dev.id }}</code> &middot; Pemilik: <b>{{ dev.owner || '-' }}</b></p>
             </div>
-            <span class="tag info">{{ dev.sampling_interval_sec }}s</span>
+            <span class="tag info">Tiap {{ dev.sampling_interval_sec }} detik</span>
           </div>
 
-          <dl class="meta-list compact" style="margin-bottom:12px;">
-            <div class="meta-row"><dt>Token Alat</dt><dd><code>{{ dev.device_token || '(disembunyikan)' }}</code></dd></div>
-            <div class="meta-row"><dt>Petak Lahan</dt><dd>{{ dev.plot ? dev.plot.name + ' (' + dev.plot.plant + ')' : '-' }}</dd></div>
+          <dl class="meta-list compact">
+            <div class="meta-row"><dt>Lokasi Lahan</dt><dd>{{ dev.plot ? dev.plot.name + ' (' + dev.plot.plant + ')' : '-' }}</dd></div>
+            <div class="meta-row"><dt>Kunci Alat</dt><dd><code>{{ dev.device_token || '(disembunyikan)' }}</code></dd></div>
           </dl>
 
-          <div class="m2-inline-row" style="margin-bottom:10px;">
-            <input type="number" min="1" v-model.number="intervalDrafts[dev.id]" aria-label="Interval baru (detik)" style="width:110px;" />
-            <button type="button" class="m2-btn-secondary" :disabled="m2Busy" @click="saveInterval(dev)">Simpan Interval (s)</button>
+          <div class="m2-card-section">
+            <span class="m2-section-label">Jeda Kirim Data (detik)</span>
+            <div class="m2-inline-row">
+              <input type="number" min="1" v-model.number="intervalDrafts[dev.id]" aria-label="Jeda baru (detik)" style="width:110px;" />
+              <button type="button" class="m2-btn-secondary" :disabled="m2Busy" @click="saveInterval(dev)">Simpan Jeda</button>
+            </div>
           </div>
 
-          <div v-if="authUser.role === 'Admin'" class="m2-inline-row">
-            <select v-model="ownerDrafts[dev.id]" aria-label="Pilih pemilik baru">
-              <option v-for="u in m2State.users" :key="u.username" :value="u.username">{{ u.username }} ({{ u.role }})</option>
-            </select>
-            <button type="button" class="m2-btn-secondary" :disabled="m2Busy" @click="changeOwner(dev)">Pindah Pemilik</button>
-            <button type="button" class="m2-btn-danger" :disabled="m2Busy" @click="removeDevice(dev)">Hapus</button>
+          <div v-if="authUser.role === 'Admin'" class="m2-card-section">
+            <span class="m2-section-label">Pemilik Alat</span>
+            <div class="m2-inline-row">
+              <select v-model="ownerDrafts[dev.id]" aria-label="Pilih pemilik baru">
+                <option v-for="u in m2State.users" :key="u.username" :value="u.username">{{ u.username }} ({{ roleLabel(u.role) }})</option>
+              </select>
+              <button type="button" class="m2-btn-secondary" :disabled="m2Busy" @click="changeOwner(dev)">Pindahkan</button>
+              <button type="button" class="m2-btn-danger" :disabled="m2Busy" @click="removeDevice(dev)">Hapus</button>
+            </div>
           </div>
         </article>
       </div>
 
       <div v-if="authUser.role === 'Admin'" class="card" style="margin-top:16px;">
-        <h2>Provisioning &amp; Pendaftaran Perangkat Baru (Admin)</h2>
-        <p class="muted small" style="margin-bottom:12px;">Sistem otomatis membuatkan token otentikasi (<code>devtok-*</code>) dan memetakan pemilik serta plot lahan untuk Modul 3.</p>
+        <div class="card-head">
+          <div>
+            <h2>Tambah Alat Baru</h2>
+            <p class="muted small">Daftarkan alat sensor baru dan pilih pemiliknya agar alat langsung muncul di akun pengguna tersebut.</p>
+          </div>
+        </div>
         <div class="m2-form-grid">
-          <div class="m2-field"><label>Device ID</label><input v-model="regForm.device_id" placeholder="ESP32-GAMBUT-03" /></div>
-          <div class="m2-field"><label>Nama Perangkat</label><input v-model="regForm.nama" placeholder="Node Gambut Blok C" /></div>
-          <div class="m2-field"><label>Tipe Hardware</label><input v-model="regForm.tipe" placeholder="ESP32 + SIM7000E" /></div>
-          <div class="m2-field"><label>Interval Awal (detik)</label><input type="number" min="1" v-model.number="regForm.initial_interval_sec" /></div>
+          <div class="m2-field"><label>Kode Alat</label><input v-model="regForm.device_id" placeholder="Contoh: esp32-gambut-02" /></div>
+          <div class="m2-field"><label>Nama Alat</label><input v-model="regForm.nama" placeholder="Contoh: Alat Sensor Blok B" /></div>
           <div class="m2-field">
-            <label>Pemilik Perangkat</label>
+            <label>Pemilik Alat</label>
             <select v-model="regForm.owner_username">
-              <option v-for="u in m2State.users" :key="u.username" :value="u.username">{{ u.username }} ({{ u.role }})</option>
+              <option v-for="u in m2State.users" :key="u.username" :value="u.username">{{ u.username }} ({{ roleLabel(u.role) }})</option>
             </select>
           </div>
-          <div class="m2-field"><label>Plot ID</label><input v-model="regForm.plot_id" placeholder="PLOT-KALTENG-03" /></div>
-          <div class="m2-field"><label>Nama Petak</label><input v-model="regForm.plot_name" placeholder="Petak Gambut Blok C" /></div>
-          <div class="m2-field"><label>Tanaman</label><input v-model="regForm.plant" placeholder="cabai" /></div>
-          <div class="m2-field"><label>Luas (Ha)</label><input type="number" step="0.1" v-model.number="regForm.area_ha" /></div>
+          <div class="m2-field"><label>Jeda Kirim Awal (detik)</label><input type="number" min="1" v-model.number="regForm.initial_interval_sec" /></div>
+          <div class="m2-field"><label>Nama Lahan</label><input v-model="regForm.plot_name" placeholder="Contoh: Lahan Gambut Blok B" /></div>
+          <div class="m2-field"><label>Jenis Tanaman</label><input v-model="regForm.plant" placeholder="Contoh: padi / cabai / nanas" /></div>
+          <div class="m2-field"><label>Luas Lahan (Ha)</label><input type="number" step="0.1" min="0.1" v-model.number="regForm.area_ha" /></div>
+          <div class="m2-field"><label>Kode Lahan (Opsional)</label><input v-model="regForm.plot_id" placeholder="Otomatis jika dikosongkan" /></div>
         </div>
-        <button type="button" class="m2-btn-primary" style="max-width:260px;" :disabled="m2Busy" @click="registerDevice">Daftarkan Perangkat Baru</button>
+        <button type="button" class="m2-btn-primary" style="max-width:240px;" :disabled="m2Busy" @click="registerDevice">Tambah Alat</button>
       </div>
 
       <div class="card" style="margin-top:16px;">
         <div class="card-head">
           <div>
-            <h2>Antrean Offline Buffer ({{ m2State.offline_buffer.length }})</h2>
-            <p class="muted small">Pembacaan yang gagal kirim saat sinyal putus diamankan di memori imutabel dan otomatis di-upload saat koneksi pulih.</p>
+            <h2>Data Tertunda Saat Sinyal Putus ({{ m2State.offline_buffer.length }})</h2>
+            <p class="muted small">Data yang belum terkirim saat jaringan terputus disimpan sementara dan otomatis dikirim saat koneksi kembali aktif.</p>
           </div>
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Event ID</th><th>Device</th><th>Percobaan Gagal</th><th>Alasan</th></tr></thead>
+            <thead><tr><th>Kode Data</th><th>Kode Alat</th><th>Percobaan Kirim</th><th>Keterangan</th></tr></thead>
             <tbody>
               <tr v-for="item in m2State.offline_buffer" :key="item.raw.event_id">
                 <td><code>{{ item.raw.event_id }}</code></td>
@@ -665,19 +704,19 @@
                 <td>{{ item.failed_attempts }}x</td>
                 <td>{{ item.reason }}</td>
               </tr>
-              <tr v-if="!m2State.offline_buffer.length"><td colspan="4" class="empty-cell">Antrean offline buffer kosong (semua data terkirim ke Modul 3).</td></tr>
+              <tr v-if="!m2State.offline_buffer.length"><td colspan="4" class="empty-cell">Tidak ada data tertunda. Semua data sudah terkirim.</td></tr>
             </tbody>
           </table>
         </div>
       </div>
     </section>
 
-    <!-- TAB 7 (MODUL 2): MANAJEMEN PENGGUNA & PERAN RBAC (KHUSUS ADMIN) -->
+    <!-- TAB 7: PENGGUNA & PERAN (KHUSUS ADMIN) -->
     <section v-if="authUser.role === 'Admin'" v-show="tab === 'pengguna_m2' && loaded" class="tab-panel">
       <div class="section-head">
         <div>
-          <h1>Manajemen Pengguna &amp; Peran (RBAC)</h1>
-          <p class="muted">Kendali penuh akun oleh Admin: tambah pengguna, atur jabatan (Admin / Operator / Viewer), dan isolasi akses.</p>
+          <h1>Pengguna &amp; Peran</h1>
+          <p class="muted">Kelola daftar akun pengguna dan atur perannya.</p>
         </div>
       </div>
 
@@ -687,27 +726,26 @@
 
       <div class="m2-split">
         <div class="card">
-          <h2>Daftar Pengguna</h2>
+          <h2>Daftar Akun</h2>
           <div class="table-wrap">
             <table>
               <thead>
-                <tr><th>ID</th><th>Username</th><th>Email</th><th>Peran</th><th>Perangkat Dimiliki</th><th>Aksi</th></tr>
+                <tr><th>Username</th><th>Email</th><th>Peran</th><th>Alat Dimiliki</th><th>Pengaturan</th></tr>
               </thead>
               <tbody>
                 <tr v-for="u in m2State.users" :key="u.username">
-                  <td><code>{{ u.id || '-' }}</code></td>
                   <td><b>{{ u.username }}</b></td>
                   <td>{{ u.email || '-' }}</td>
-                  <td><span class="tag info">{{ u.role }}</span></td>
-                  <td>{{ (u.perangkat && u.perangkat.length) ? u.perangkat.join(', ') : '-' }}</td>
+                  <td><span class="tag info">{{ roleLabel(u.role) }}</span></td>
+                  <td>{{ (u.perangkat && u.perangkat.length) ? u.perangkat.join(', ') : 'Belum ada' }}</td>
                   <td>
                     <div class="m2-inline-row">
                       <select v-model="roleDrafts[u.username]" aria-label="Pilih peran baru">
+                        <option value="Operator">Petani</option>
+                        <option value="Viewer">Peneliti</option>
                         <option value="Admin">Admin</option>
-                        <option value="Operator">Operator</option>
-                        <option value="Viewer">Viewer</option>
                       </select>
-                      <button type="button" class="m2-btn-secondary" :disabled="m2Busy" @click="changeUserRole(u)">Ubah Role</button>
+                      <button type="button" class="m2-btn-secondary" :disabled="m2Busy" @click="changeUserRole(u)">Simpan</button>
                       <button type="button" class="m2-btn-danger" :disabled="m2Busy" @click="removeUser(u)">Hapus</button>
                     </div>
                   </td>
@@ -718,29 +756,30 @@
         </div>
 
         <div class="card">
-          <h2>Tambah Pengguna Baru (Oleh Admin)</h2>
+          <h2>Tambah Akun Baru</h2>
           <form class="m2-form" @submit.prevent="addUser">
             <div class="m2-field">
               <label>Username</label>
-              <input v-model="newUserForm.username" placeholder="contoh: petani_andi" required />
+              <input v-model="newUserForm.username" placeholder="Contoh: Andi" required />
             </div>
             <div class="m2-field">
               <label>Email</label>
-              <input v-model="newUserForm.email" type="email" placeholder="contoh: andi@desa.id" />
+              <input v-model="newUserForm.email" type="email" placeholder="Contoh: andi@email.com" required />
             </div>
             <div class="m2-field">
-              <label>Password (min. 4 karakter)</label>
-              <input v-model="newUserForm.password" type="password" placeholder="minimal 4 karakter" required />
+              <label>Password</label>
+              <input v-model="newUserForm.password" type="password" placeholder="Minimal 8 karakter, huruf besar &amp; angka" required />
+              <small class="m2-field-hint">Minimal 8 karakter, wajib ada huruf besar dan angka.</small>
             </div>
             <div class="m2-field">
-              <label>Peran (Role)</label>
+              <label>Peran</label>
               <select v-model="newUserForm.role">
-                <option value="Operator">Operator (Petani &mdash; Hanya Lahan Sendiri)</option>
-                <option value="Viewer">Viewer (Peneliti &mdash; Hanya Baca)</option>
-                <option value="Admin">Admin (Akses Penuh)</option>
+                <option value="Operator">Petani</option>
+                <option value="Viewer">Peneliti</option>
+                <option value="Admin">Admin</option>
               </select>
             </div>
-            <button type="submit" class="m2-btn-primary" :disabled="m2Busy">Tambah Pengguna</button>
+            <button type="submit" class="m2-btn-primary" :disabled="m2Busy">Tambah Akun</button>
           </form>
         </div>
       </div>

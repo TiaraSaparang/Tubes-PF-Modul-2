@@ -3,10 +3,15 @@
 // STATUS: AUTENTIKASI PENGGUNA (BEARER/BASIC), API KEY GATEWAY, & DEVICE TOKEN
 // ============================================================================
 
-use super::{ApiResponse, AppState, LoginPayload, LoginResponse, RegisterUserPayload};
+use super::{
+    ApiResponse, AppState, ForgotPasswordPayload, LoginPayload, LoginResponse, RegisterUserPayload,
+};
 use crate::pipeline::GatewaySnapshot;
 use crate::rbac::{parse_basic_auth, parse_bearer_token, verify_api_key};
-use crate::user::{User, register_mandiri_murni, sinkron_perangkat_user_murni, verifikasi_login};
+use crate::user::{
+    User, register_mandiri_murni, reset_password_murni, sinkron_perangkat_user_murni,
+    verifikasi_login,
+};
 use axum::{
     extract::{Json, Request, State},
     http::{StatusCode, header::HeaderMap},
@@ -317,6 +322,45 @@ pub(super) async fn register_handler(
                 }),
             )
         }
+    }
+}
+
+pub(super) async fn forgot_password_handler(
+    State(state): State<AppState>,
+    Json(payload): Json<ForgotPasswordPayload>,
+) -> impl IntoResponse {
+    let hasil = {
+        let mut guard = state.snapshot.lock().unwrap();
+        reset_password_murni(
+            &guard.users,
+            &payload.username,
+            &payload.email,
+            &payload.new_password,
+        )
+        .map(|updated_users| {
+            *guard = GatewaySnapshot {
+                users: updated_users,
+                ..guard.clone()
+            };
+        })
+    };
+
+    match hasil {
+        Ok(()) => (
+            StatusCode::OK,
+            Json(ApiResponse {
+                success: true,
+                message: "Password berhasil diperbarui. Silakan masuk dengan password baru."
+                    .to_string(),
+            }),
+        ),
+        Err(err_msg) => (
+            StatusCode::BAD_REQUEST,
+            Json(ApiResponse {
+                success: false,
+                message: err_msg,
+            }),
+        ),
     }
 }
 

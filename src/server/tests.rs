@@ -193,7 +193,7 @@ async fn test_backend_auth_overview_and_strict_role_isolation() {
         Json(AddUserPayload {
             username: "petani_andi".to_string(),
             email: Some("andi@desa.id".to_string()),
-            password: "andi123".to_string(),
+            password: "Andi1234".to_string(),
             role: "Operator".to_string(),
         }),
     )
@@ -553,8 +553,8 @@ async fn test_esp32_v1_m2_snapshot_endpoint_and_timeout_null() {
 
 #[tokio::test]
 async fn test_self_register_handler_and_admin_role_rejection() {
-    use super::RegisterUserPayload;
-    use super::auth::register_handler;
+    use super::auth::{forgot_password_handler, register_handler};
+    use super::{ApiResponse, ForgotPasswordPayload, RegisterUserPayload};
 
     let state = AppState::new_default();
 
@@ -564,7 +564,7 @@ async fn test_self_register_handler_and_admin_role_rejection() {
         Json(RegisterUserPayload {
             username: "penyusup_admin".to_string(),
             email: "penyusup@jahat.id".to_string(),
-            password: "hack1234".to_string(),
+            password: "Hack1234".to_string(),
             role: Some("Admin".to_string()),
         }),
     )
@@ -574,13 +574,27 @@ async fn test_self_register_handler_and_admin_role_rejection() {
     assert_eq!(st_deny, StatusCode::FORBIDDEN);
     assert!(!resp_deny.success);
 
-    // 2. Daftar mandiri sebagai Operator (Petani) berhasil 201 Created + langsung dapat sesi token
+    // 1b. Password lemah (tanpa huruf besar / angka / kurang dari 8) ditolak 400 Bad Request
+    let weak_pw = register_handler(
+        State(state.clone()),
+        Json(RegisterUserPayload {
+            username: "Rahmat".to_string(),
+            email: "rahmat@desa.id".to_string(),
+            password: "lemah".to_string(),
+            role: Some("Operator".to_string()),
+        }),
+    )
+    .await
+    .into_response();
+    assert_eq!(weak_pw.status(), StatusCode::BAD_REQUEST);
+
+    // 2. Daftar mandiri dengan username bebas (tanpa underscore) & password kuat berhasil 201 Created
     let ok_reg = register_handler(
         State(state.clone()),
         Json(RegisterUserPayload {
-            username: "petani_mandiri".to_string(),
+            username: "Rahmat Saputra".to_string(),
             email: "mandiri@desa.id".to_string(),
-            password: "aman1234".to_string(),
+            password: "Aman1234".to_string(),
             role: Some("Operator".to_string()),
         }),
     )
@@ -590,7 +604,7 @@ async fn test_self_register_handler_and_admin_role_rejection() {
     assert_eq!(st_ok, StatusCode::CREATED);
     assert!(resp_ok.success);
     let user = resp_ok.user.unwrap();
-    assert_eq!(user.id, "usr-petani-mandiri");
+    assert_eq!(user.id, "usr-rahmat-saputra");
     assert_eq!(user.email, "mandiri@desa.id");
     assert!(user.perangkat.is_empty());
 
@@ -602,12 +616,50 @@ async fn test_self_register_handler_and_admin_role_rejection() {
     assert!(devs.is_empty());
 
     let peek_resp = device_latest_v1_handler(
-        State(state),
+        State(state.clone()),
         mandiri_hdr,
         Path("esp32-gambut-01".to_string()),
     )
     .await;
     assert_eq!(peek_resp.status(), StatusCode::FORBIDDEN);
+
+    // 4. Lupa Password: email salah ditolak 400, email cocok berhasil 200 & bisa login password baru
+    let bad_reset = forgot_password_handler(
+        State(state.clone()),
+        Json(ForgotPasswordPayload {
+            username: "Rahmat Saputra".to_string(),
+            email: "salah@desa.id".to_string(),
+            new_password: "Baru1234".to_string(),
+        }),
+    )
+    .await
+    .into_response();
+    assert_eq!(bad_reset.status(), StatusCode::BAD_REQUEST);
+
+    let ok_reset = forgot_password_handler(
+        State(state.clone()),
+        Json(ForgotPasswordPayload {
+            username: "Rahmat Saputra".to_string(),
+            email: "mandiri@desa.id".to_string(),
+            new_password: "Baru1234".to_string(),
+        }),
+    )
+    .await
+    .into_response();
+    let (st_rst, ack_rst): (StatusCode, ApiResponse) = read_json(ok_reset).await;
+    assert_eq!(st_rst, StatusCode::OK);
+    assert!(ack_rst.success);
+
+    let relogin = login_handler(
+        State(state),
+        Json(LoginPayload {
+            username: "Rahmat Saputra".to_string(),
+            password: "Baru1234".to_string(),
+        }),
+    )
+    .await
+    .into_response();
+    assert_eq!(relogin.status(), StatusCode::OK);
 }
 
 #[tokio::test]

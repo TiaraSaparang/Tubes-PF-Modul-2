@@ -31,6 +31,13 @@ pub struct RegisterUserPayload {
     pub role: Option<String>,
 }
 
+#[derive(Deserialize)]
+pub struct ForgotPasswordPayload {
+    pub username: String,
+    pub email: String,
+    pub new_password: String,
+}
+
 #[derive(Serialize, Deserialize, Debug)]
 pub struct LoginResponse {
     pub success: bool,

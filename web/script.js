@@ -405,8 +405,10 @@
         loginUsername: "",
         loginPassword: "",
         registerForm: { username: "", email: "", password: "", role: "Operator" },
+        forgotForm: { username: "", email: "", new_password: "" },
         loginBusy: false,
         loginError: "",
+        loginSuccess: "",
         m2State: { network_online: true, devices: [], offline_buffer: [], users: [] },
         m2Busy: false,
         m2Msg: "",
@@ -416,13 +418,13 @@
         roleDrafts: {},
         regForm: {
           device_id: "esp32-gambut-02",
-          nama: "Node Sensor ESP32 Gambut Blok B",
+          nama: "Alat Sensor Blok B",
           tipe: "ESP32 + Wi-Fi HTTP",
           initial_interval_sec: 15,
           owner_username: "petani_siti",
-          plot_id: "PLOT-KALTENG-02",
-          plot_name: "Petak Lahan Gambut Blok B",
-          plant: "padi-gambut",
+          plot_id: "",
+          plot_name: "Lahan Gambut Blok B",
+          plant: "padi",
           area_ha: 1.4,
         },
         newUserForm: { username: "", email: "", password: "", role: "Operator" },
@@ -772,14 +774,25 @@
       refresh: function () {
         this.loadAll();
       },
+      roleLabel: function (role) {
+        if (role === "Operator") return "Petani";
+        if (role === "Viewer") return "Peneliti";
+        if (role === "Admin") return "Admin";
+        return role || "-";
+      },
       switchAuthMode: function (mode) {
         this.authMode = mode;
         this.loginError = "";
+        this.loginSuccess = "";
+        if (mode === "forgot" && this.loginUsername && !this.forgotForm.username) {
+          this.forgotForm.username = this.loginUsername;
+        }
       },
       login: async function () {
         if (this.loginBusy) return;
         this.loginBusy = true;
         this.loginError = "";
+        this.loginSuccess = "";
         try {
           const res = await postJson("/api/auth/login", {
             username: this.loginUsername,
@@ -806,6 +819,7 @@
         if (this.loginBusy) return;
         this.loginBusy = true;
         this.loginError = "";
+        this.loginSuccess = "";
         try {
           const res = await postJson("/api/auth/register", {
             username: this.registerForm.username,
@@ -827,6 +841,32 @@
           await this.loadAll();
         } catch (err) {
           this.loginError = (err && err.message) || "Gagal terhubung ke server registrasi.";
+        } finally {
+          this.loginBusy = false;
+        }
+      },
+      resetPassword: async function () {
+        if (this.loginBusy) return;
+        this.loginBusy = true;
+        this.loginError = "";
+        this.loginSuccess = "";
+        try {
+          const res = await postJson("/api/auth/forgot-password", {
+            username: this.forgotForm.username,
+            email: this.forgotForm.email,
+            new_password: this.forgotForm.new_password,
+          });
+          if (!res.ok || !res.body || !res.body.success) {
+            this.loginError = (res.body && res.body.message) || "Gagal memperbarui password.";
+            return;
+          }
+          this.loginUsername = this.forgotForm.username;
+          this.loginPassword = "";
+          this.forgotForm = { username: "", email: "", new_password: "" };
+          this.authMode = "login";
+          this.loginSuccess = res.body.message || "Password berhasil diperbarui. Silakan masuk.";
+        } catch (err) {
+          this.loginError = (err && err.message) || "Gagal terhubung ke server.";
         } finally {
           this.loginBusy = false;
         }
@@ -904,23 +944,35 @@
       removeDevice: function (dev) {
         this.runM2Action("/api/devices/delete", { device_id: dev.id });
       },
-      registerDevice: function () {
+      registerDevice: async function () {
         const f = this.regForm;
-        this.runM2Action("/api/devices/register", {
-          device_id: f.device_id,
-          nama: f.nama,
-          tipe: f.tipe,
-          initial_interval_sec: Number(f.initial_interval_sec) || 20,
+        const cleanId = (f.device_id || "").trim();
+        const cleanName = (f.nama || "").trim() || cleanId;
+        const cleanPlotId = (f.plot_id || "").trim() || ("PLOT-" + cleanId.toUpperCase().replace(/[^A-Z0-9-]+/g, "-"));
+        const cleanPlotName = (f.plot_name || "").trim() || ("Lahan " + cleanName);
+        const cleanPlant = (f.plant || "").trim() || "tanaman gambut";
+        const ok = await this.runM2Action("/api/devices/register", {
+          device_id: cleanId,
+          nama: cleanName,
+          tipe: (f.tipe || "").trim() || "ESP32 + Wi-Fi HTTP",
+          initial_interval_sec: Number(f.initial_interval_sec) || 15,
           owner_username: f.owner_username,
           plot_meta: {
-            plot_id: f.plot_id,
-            name: f.plot_name,
+            plot_id: cleanPlotId,
+            name: cleanPlotName,
             latitude: -2.21,
             longitude: 113.92,
             area_ha: Number(f.area_ha) || 1.0,
-            plant: f.plant,
+            plant: cleanPlant,
           },
         });
+        if (ok) {
+          const nextNum = (this.m2State.devices ? this.m2State.devices.length : 1) + 1;
+          this.regForm.device_id = "esp32-gambut-0" + nextNum;
+          this.regForm.nama = "Alat Sensor Blok " + String.fromCharCode(64 + Math.min(nextNum, 26));
+          this.regForm.plot_id = "";
+          this.regForm.plot_name = "Lahan Gambut Blok " + String.fromCharCode(64 + Math.min(nextNum, 26));
+        }
       },
       addUser: async function () {
         const ok = await this.runM2Action("/api/users/add", {
