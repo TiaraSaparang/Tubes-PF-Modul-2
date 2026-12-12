@@ -288,21 +288,23 @@ impl M3Forwarder {
         let (dev_status, dev_body) = self
             .raw_http_request("GET", "/api/v1/devices", None)
             .await?;
-        let mut matched_device_uuid: Option<String> = None;
-        let mut matched_plot_uuid: Option<String> = None;
+        let matched = (200..300)
+            .contains(&dev_status)
+            .then(|| serde_json::from_str::<Vec<M3DeviceMetaWire>>(&dev_body).ok())
+            .flatten()
+            .and_then(|devices| {
+                devices.into_iter().find(|d| {
+                    d.external_id
+                        .as_deref()
+                        .is_some_and(|ext| ext.trim().eq_ignore_ascii_case(m2_device_id.trim()))
+                        || d.device_id.eq_ignore_ascii_case(m2_device_id.trim())
+                })
+            });
 
-        if (200..300).contains(&dev_status)
-            && let Ok(devices) = serde_json::from_str::<Vec<M3DeviceMetaWire>>(&dev_body)
-            && let Some(found) = devices.into_iter().find(|d| {
-                d.external_id
-                    .as_deref()
-                    .is_some_and(|ext| ext.trim().eq_ignore_ascii_case(m2_device_id.trim()))
-                    || d.device_id.eq_ignore_ascii_case(m2_device_id.trim())
-            })
-        {
-            matched_device_uuid = Some(found.device_id);
-            matched_plot_uuid = found.plot_id;
-        }
+        let (matched_device_uuid, matched_plot_uuid) = match matched {
+            Some(found) => (Some(found.device_id), found.plot_id),
+            None => (None, None),
+        };
 
         let plot_uuid = match matched_plot_uuid {
             Some(pid) => pid,
