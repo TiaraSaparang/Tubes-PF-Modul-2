@@ -644,7 +644,7 @@
           <div class="m2-card-section">
             <span class="m2-section-label">Jeda Kirim Data (detik)</span>
             <div class="m2-inline-row">
-              <input type="number" min="1" v-model.number="intervalDrafts[dev.id]" aria-label="Jeda baru (detik)" style="width:110px;" />
+              <input type="number" min="10" v-model.number="intervalDrafts[dev.id]" aria-label="Jeda baru (detik)" style="width:110px;" />
               <button type="button" class="m2-btn-secondary" :disabled="m2Busy" @click="saveInterval(dev)">Simpan Jeda</button>
             </div>
           </div>
@@ -678,7 +678,7 @@
               <option v-for="u in m2State.users" :key="u.username" :value="u.username">{{ u.username }} ({{ roleLabel(u.role) }})</option>
             </select>
           </div>
-          <div class="m2-field"><label>Jeda Kirim Awal (detik)</label><input type="number" min="1" v-model.number="regForm.initial_interval_sec" /></div>
+          <div class="m2-field"><label>Jeda Kirim Awal (detik)</label><input type="number" min="10" v-model.number="regForm.initial_interval_sec" /></div>
           <div class="m2-field"><label>Nama Lahan</label><input v-model="regForm.plot_name" placeholder="Contoh: Lahan Gambut Blok B" /></div>
           <div class="m2-field"><label>Jenis Tanaman</label><input v-model="regForm.plant" placeholder="Contoh: padi / cabai / nanas" /></div>
           <div class="m2-field"><label>Luas Lahan (Ha)</label><input type="number" step="0.1" min="0.1" v-model.number="regForm.area_ha" /></div>
