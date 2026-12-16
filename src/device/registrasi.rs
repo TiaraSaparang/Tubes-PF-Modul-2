@@ -145,9 +145,12 @@ impl Registry {
     // Mengembalikan list terurut seluruh perangkat untuk dirender ke tabel HTML.
     // ------------------------------------------------------------------------
     pub fn daftar_semua(&self) -> Vec<Device> {
-        let mut list: Vec<Device> = self.devices.values().cloned().collect();
-        list.sort_by(|a, b| a.id.cmp(&b.id));
-        list
+        let terurut: std::collections::BTreeMap<&str, Device> = self
+            .devices
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.clone()))
+            .collect();
+        terurut.into_values().collect()
     }
 }
 
